@@ -37,6 +37,8 @@ let transitionTestCases =
         |> List.map FieldPack.Default
 
     let trailerBytes, trailerTable = Table.encodeFieldsMem openingTable trailerFields
+    let invalidTrailerFields = [ { Name = ":status"; Value = "200" } ] |> List.map FieldPack.NotIndexed
+    let invalidTrailerBytes, _ = Table.encodeFieldsMem openingTable invalidTrailerFields
 
     let openCnx = createOpenCnx ()
 
@@ -65,6 +67,12 @@ let transitionTestCases =
                  HPackTable = trailerTable
                  ActiveStreams = openCnx.ActiveStreams.Add(1u, H2Stream.HalfClosedRemote 1u)
                  PendingFields = ValueNone })
+
+      tc "pseudo-header field in trailers resets stream"
+      <| (Frame.headers 1u invalidTrailerBytes
+          |> Frame.withFlags HeadersFlags.END_STREAM
+          |> Frame.withFlags HeadersFlags.END_HEADERS)
+      <| Transition.streamError ErrorCode.PROTOCOL_ERROR 1u { openCnx with ActiveStreams = Map.empty }
 
       tc "empty trailer header frame"
       <| (Frame.headers 1u ReadOnlyMemory.Empty |> Frame.withFlags HeadersFlags.END_STREAM)

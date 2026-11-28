@@ -6,13 +6,11 @@ open System.Diagnostics
 
 open FryProxy.Lib
 open FryProxy.Extension
+open FryProxy.Http2
 open FryProxy.Http2.Hpack
 open FryProxy.Http2.Frames
 open FryProxy.Http2.FrameFlags
 
-type FieldKind =
-    | Header
-    | Trailer
 
 /// Incomplete header or trailer data transmitted on a given stream.
 [<Struct; CustomEquality; NoComparison>]
@@ -200,6 +198,13 @@ module ServerConnection =
     let inline private isRefused sid conn =
         conn.LastStreamId |> ValueOption.map ((>) sid) |> ValueOption.defaultValue false
 
+    let inline private resetStream errorCode (h2s: H2Stream) conn =
+        if h2s.State = StreamState.Closed then
+            Transition.pending conn
+        else
+            { conn with ActiveStreams = conn.ActiveStreams.Remove h2s.Id }
+            |> Transition.streamError errorCode h2s.Id
+
     let decodeFieldsFrame
         (kind: FieldKind)
         (fh: FrameHeader)
@@ -217,8 +222,11 @@ module ServerConnection =
         if FrameHeader.hasFlag END_HEADERS fh then
             match Table.decodeFields conn.HPackTable fieldBuff.Span with
             | Ok(fields, table) ->
-                { conn with PendingFields = ValueNone; HPackTable = table }
-                |> Transition.fields kind h2s fields
+                match Validate.requestFields kind (List.map FieldPack.field fields) with
+                | Ok _ ->
+                    { conn with PendingFields = ValueNone; HPackTable = table }
+                    |> Transition.fields kind h2s fields
+                | Error _ -> resetStream ErrorCode.PROTOCOL_ERROR h2s conn
             | Error _ -> Transition.connectionError ErrorCode.COMPRESSION_ERROR conn
         else
             conn
@@ -251,12 +259,7 @@ module ServerConnection =
         | Some h2s when h2s.State = HalfClosedRemote -> { conn with ActiveStreams = Map.remove sid conn.ActiveStreams }
         | _ -> conn
 
-    let inline private resetStream errorCode (h2s: H2Stream) conn =
-        if h2s.State = StreamState.Closed then
-            Transition.pending conn
-        else
-            { conn with ActiveStreams = conn.ActiveStreams.Remove h2s.Id }
-            |> Transition.streamError errorCode h2s.Id
+
 
     let (|ResettableState|_|) state =
         match state with

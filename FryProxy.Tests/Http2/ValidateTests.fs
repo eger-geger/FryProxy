@@ -1,47 +1,66 @@
-﻿module FryProxy.Tests.Http2.RequestTests
+﻿module FryProxy.Tests.Http2.ValidateTests
 
 open FryProxy.Http
 open FryProxy.Http2
 open NUnit.Framework
 
 let validateFieldsCases () =
-    let tc (name: string) (fields: Field list) (expected: Result<Field list, string>) =
-        TestCaseData(fields).Returns(expected).SetName(name)
+    let tc (name: string) (kind: FieldKind) (fields: Field list) (expected: Result<unit, string>) =
+        TestCaseData(kind, fields).Returns(expected).SetName(name)
 
-    let positive name fields = tc name fields (Ok fields)
-    let negative name fields error = tc name fields (Error error)
+    let positiveHeader name fields = tc name FieldKind.Header fields (Ok())
+
+    let negativeHeader name fields error =
+        tc name FieldKind.Header fields (Error error)
+
+    let positiveTrailer name fields = tc name FieldKind.Trailer fields (Ok())
+
+    let negativeTrailer name fields error =
+        tc name FieldKind.Trailer fields (Error error)
 
     let invalidName name fieldName =
-        negative name [ { Name = fieldName; Value = "value" } ]
+        negativeHeader name [ { Name = fieldName; Value = "value" } ]
         <| "HTTP/2 field names must be lowercase and use token characters."
 
     let invalidValue name fieldValue =
-        negative name [ { Name = "x-test"; Value = fieldValue } ]
+        negativeHeader name [ { Name = "x-test"; Value = fieldValue } ]
         <| "HTTP/2 field values contain invalid characters."
 
     let connectionField fieldName =
-        negative $"rejects connection-specific field %s{fieldName}"
+        negativeHeader $"rejects connection-specific field %s{fieldName}"
         <| [ { Name = fieldName; Value = "value" } ]
         <| "HTTP/2 messages must not contain connection-specific fields."
 
     let invalidTe name fieldValue =
-        negative name [ { Name = "te"; Value = fieldValue } ]
+        negativeHeader name [ { Name = "te"; Value = fieldValue } ]
         <| "HTTP/2 TE field value must be trailers."
 
-    [ positive "accepts an empty field list" []
+    [ positiveHeader "accepts an empty field list" []
 
-      positive "preserves valid fields and duplicates"
+      positiveHeader "accepts valid fields and duplicates"
       <| [ { Name = ":method"; Value = "GET" }
            { Name = "x-test"; Value = "value" }
            { Name = "x-test"; Value = "other" } ]
 
-      positive "accepts token characters and internal field-value whitespace"
+      negativeHeader "rejects an unknown pseudo-header field"
+      <| [ { Name = ":unknown"; Value = "value" } ]
+      <| "HTTP/2 request fields must not contain undefined or invalid pseudo-header fields."
+
+      negativeHeader "rejects the response-only pseudo-header field"
+      <| [ { Name = ":status"; Value = "200" } ]
+      <| "HTTP/2 request fields must not contain undefined or invalid pseudo-header fields."
+
+      negativeHeader "rejects unnegotiated extended CONNECT pseudo-header"
+      <| [ { Name = ":protocol"; Value = "websocket" } ]
+      <| "HTTP/2 request fields must not contain undefined or invalid pseudo-header fields."
+
+      positiveHeader "accepts token characters and internal field-value whitespace"
       <| [ { Name = "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyz"
              Value = "\u0021\u007E \t\u0080\u00FF" } ]
 
-      positive "accepts an empty field value" [ { Name = "x-test"; Value = "" } ]
+      positiveHeader "accepts an empty field value" [ { Name = "x-test"; Value = "" } ]
 
-      positive "accepts TE trailers case-insensitively"
+      positiveHeader "accepts TE trailers case-insensitively"
       <| [ { Name = "te"; Value = "TrAiLeRs" } ]
 
       invalidName "rejects uppercase field name" "X-Test"
@@ -64,15 +83,15 @@ let validateFieldsCases () =
       invalidTe "rejects TE with multiple values" "trailers, gzip"
       invalidTe "rejects empty TE" ""
 
-      negative "returns first error in field order"
+      negativeHeader "returns first error in field order"
       <| [ { Name = "te"; Value = "gzip" }; { Name = "X-Test"; Value = "value" } ]
       <| "HTTP/2 TE field value must be trailers."
 
-      negative "checks field name before field value"
+      negativeHeader "checks field name before field value"
       <| [ { Name = "X-Test"; Value = null } ]
       <| "HTTP/2 field names must be lowercase and use token characters."
 
-      negative "checks field value before connection-specific field"
+      negativeHeader "checks field value before connection-specific field"
       <| [ { Name = "connection"; Value = null } ]
       <| "HTTP/2 field values contain invalid characters."
 
@@ -80,10 +99,28 @@ let validateFieldsCases () =
       connectionField "keep-alive"
       connectionField "proxy-connection"
       connectionField "transfer-encoding"
-      connectionField "upgrade" ]
+      connectionField "upgrade"
+
+      positiveTrailer "accepts valid trailer fields" [ { Name = "grpc-status"; Value = "0" } ]
+
+      negativeTrailer "rejects pseudo-header fields in trailers"
+      <| [ { Name = ":status"; Value = "200" } ]
+      <| "HTTP/2 field names must be lowercase and use token characters."
+
+      negativeTrailer "rejects TE even when its value is trailers"
+      <| [ { Name = "te"; Value = "trailers" } ]
+      <| "HTTP/2 trailer sections must not contain TE fields."
+
+      negativeTrailer "rejects invalid field names in trailers"
+      <| [ { Name = "X-Test"; Value = "value" } ]
+      <| "HTTP/2 field names must be lowercase and use token characters."
+
+      negativeTrailer "rejects connection-specific fields in trailers"
+      <| [ { Name = "connection"; Value = "close" } ]
+      <| "HTTP/2 messages must not contain connection-specific fields." ]
 
 [<TestCaseSource(nameof validateFieldsCases)>]
-let testValidateFields (fields: Field list) = Request.validateFields fields
+let testRequestFields (kind: FieldKind) (fields: Field list) = Validate.requestFields kind fields
 
 let tokenCases () =
     let tc (name: string) (offset: int) (value: string) (expected: bool) =
@@ -102,4 +139,4 @@ let tokenCases () =
       negative "rejects a negative token offset" -1 "x" ]
 
 [<TestCaseSource(nameof tokenCases)>]
-let testIsToken (offset: int) (value: string) = Request.isToken offset value
+let testIsToken (offset: int) (value: string) = Validate.isToken offset value

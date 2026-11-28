@@ -25,6 +25,13 @@ type Octets = IByteBuffer
 /// the stream identifier of zero cannot be used to establish a new stream.
 type StreamId = uint32
 
+/// Identifies whether an HTTP/2 field section contains initial headers or trailing headers.
+type FieldKind =
+    /// The initial field section for a request.
+    | Header
+    /// The trailing field section that ends a stream.
+    | Trailer
+
 /// Tracks the lifecycle and send directions of an HTTP/2 stream.
 [<Struct>]
 type StreamState =
