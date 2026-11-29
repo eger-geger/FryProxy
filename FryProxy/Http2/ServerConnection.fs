@@ -222,8 +222,15 @@ module ServerConnection =
         if FrameHeader.hasFlag END_HEADERS fh then
             match Table.decodeFields conn.HPackTable fieldBuff.Span with
             | Ok(fields, table) ->
-                match Validate.requestFields kind (List.map FieldPack.field fields) with
-                | Ok _ ->
+                let decodedFields = List.map FieldPack.field fields
+
+                let validation =
+                    match kind with
+                    | FieldKind.Header -> Request.requestHeaderFields decodedFields |> Result.map ignore
+                    | FieldKind.Trailer -> Validate.trailerFields decodedFields |> Result.map ignore
+
+                match validation with
+                | Ok() ->
                     { conn with PendingFields = ValueNone; HPackTable = table }
                     |> Transition.fields kind h2s fields
                 | Error _ -> resetStream ErrorCode.PROTOCOL_ERROR h2s conn
