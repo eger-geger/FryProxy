@@ -4,6 +4,7 @@ open System
 open System.Buffers
 open System.Diagnostics
 
+open FryProxy.Http.Fields
 open FryProxy.Lib
 open FryProxy.Extension
 open FryProxy.Http2
@@ -34,31 +35,43 @@ type H2Stream =
     internal
         { Id: StreamId
           State: StreamState
-          Window: FlowControlWindow }
+          Window: FlowControlWindow
+          DataBudget: uint64 voption }
 
 
     /// Creates a new stream in idle state.
     static member Idle sid =
-        { Id = sid; State = StreamState.Idle; Window = FlowControlWindow.Default }
+        { Id = sid
+          State = Idle
+          DataBudget = ValueNone
+          Window = FlowControlWindow.Default }
 
     /// Creates a new stream in closed state.
     static member Closed sid =
-        { Id = sid; State = StreamState.Closed; Window = FlowControlWindow.Empty }
+        { Id = sid
+          State = Closed
+          DataBudget = ValueNone
+          Window = FlowControlWindow.Empty }
 
     /// Creates a new stream in open state.
     static member Open sid =
-        { Id = sid; State = StreamState.Open; Window = FlowControlWindow.Default }
+        { Id = sid
+          State = Open
+          DataBudget = ValueNone
+          Window = FlowControlWindow.Default }
 
     /// Creates a new stream in half-closed state.
     static member HalfClosedRemote sid =
         { Id = sid
-          State = StreamState.HalfClosedRemote
+          DataBudget = ValueNone
+          State = HalfClosedRemote
           Window = FlowControlWindow.Empty }
 
     /// Creates a new stream in locally half-closed state.
     static member HalfClosedLocal sid =
         { Id = sid
-          State = StreamState.HalfClosedLocal
+          DataBudget = ValueNone
+          State = HalfClosedLocal
           Window = FlowControlWindow.Default }
 
     member this.DisplayText = $"{{ Id = #{this.Id}; State = {this.State} }}"
@@ -122,15 +135,21 @@ type ConnectionState =
 
 module ConnectionState =
 
-    let withPendingFields kind streamId buffer (conn: ConnectionState) =
+    let inline internal withPendingFields kind streamId buffer (conn: ConnectionState) =
         { conn with
             PendingFields = ValueSome { StreamId = streamId; Buffer = buffer; Kind = kind } }
 
-    let withPendingHeader streamId buffer =
+    let internal withPendingHeader streamId buffer =
         withPendingFields Header streamId buffer
 
-    let withPendingTrailer streamId buffer =
+    let internal withPendingTrailer streamId buffer =
         withPendingFields Trailer streamId buffer
+
+    let internal addStream (h2s: H2Stream) conn =
+        if h2s.State = Closed then
+            conn
+        else
+            { conn with ActiveStreams = conn.ActiveStreams |> Map.add h2s.Id h2s }
 
 
 [<Struct>]
@@ -168,7 +187,7 @@ module Transition =
 
     let inline settingsAck cnx : ConnectionStateTransition = cnx, SettingsAck
 
-    let inline content h2s data cnx : ConnectionStateTransition = cnx, MessageBody(h2s, data)
+    let inline content data h2s cnx : ConnectionStateTransition = cnx, MessageBody(h2s, data)
 
     let inline discard data cnx : ConnectionStateTransition = cnx, DiscardBody(data)
 
@@ -205,6 +224,31 @@ module ServerConnection =
             { conn with ActiveStreams = conn.ActiveStreams.Remove h2s.Id }
             |> Transition.streamError errorCode h2s.Id
 
+    let inline private closeRemoteStream
+        (fh: FrameHeader)
+        (h2s: H2Stream)
+        (conn: ConnectionState)
+        : Result<struct (H2Stream * ConnectionState), ErrorCode> =
+
+        let isLastFrame =
+            h2s.State.IsHalfClosedRemote
+            || h2s.State.IsClosed
+            || FrameHeader.hasFlag END_STREAM fh
+
+        let budget = h2s.DataBudget |> ValueOption.defaultValue 0UL
+
+        match struct (isLastFrame, budget, h2s.State) with
+        | true, 0UL, Closed -> Ok(h2s, conn)
+        | true, 0UL, HalfClosedLocal ->
+            let active = Map.remove h2s.Id conn.ActiveStreams
+            Ok({ h2s with State = Closed }, { conn with ActiveStreams = active })
+        | true, 0UL, _ ->
+            let h2s' = { h2s with State = HalfClosedRemote }
+            let active = Map.add h2s.Id h2s' conn.ActiveStreams
+            Ok(h2s', { conn with ActiveStreams = active })
+        | true, _, _ -> Error(ErrorCode.PROTOCOL_ERROR)
+        | _ -> Ok(h2s, conn)
+
     let decodeFieldsFrame
         (kind: FieldKind)
         (fh: FrameHeader)
@@ -224,6 +268,17 @@ module ServerConnection =
             | Ok(fields, table) ->
                 let decodedFields = List.map FieldPack.field fields
 
+                let budget =
+                    match kind with
+                    | Trailer -> h2s.DataBudget
+                    | Header ->
+                        match decodedFields |> List.tryFindV (fun f -> f.Name = "content-length") with
+                        | ValueNone -> ValueNone
+                        | ValueSome { Value = size } ->
+                            match UInt64.TryParse size with
+                            | true, l -> ValueSome l
+                            | _ -> ValueNone
+
                 let validation =
                     match kind with
                     | FieldKind.Header -> Request.requestHeaderFields decodedFields |> Result.map ignore
@@ -231,32 +286,21 @@ module ServerConnection =
 
                 match validation with
                 | Ok() ->
-                    { conn with PendingFields = ValueNone; HPackTable = table }
-                    |> Transition.fields kind h2s fields
+                    let h2s' = { h2s with DataBudget = budget }
+
+                    let conn' =
+                        { conn with HPackTable = table; PendingFields = ValueNone }
+                        |> ConnectionState.addStream h2s'
+
+                    match closeRemoteStream fh h2s' conn' with
+                    | Ok(str, cnx) -> Transition.fields kind str fields cnx
+                    | Error code -> resetStream code h2s' conn'
                 | Error _ -> resetStream ErrorCode.PROTOCOL_ERROR h2s conn
             | Error _ -> Transition.connectionError ErrorCode.COMPRESSION_ERROR conn
         else
             conn
             |> ConnectionState.withPendingFields kind h2s.Id fieldBuff
             |> Transition.pending
-
-    let inline private closeRemoteStream
-        (fh: FrameHeader)
-        (h2s: H2Stream)
-        (conn: ConnectionState)
-        : struct (H2Stream * ConnectionState) =
-        let isLastFrame = FrameHeader.hasFlag END_STREAM fh
-
-        match struct (isLastFrame, h2s.State) with
-        | true, Closed -> h2s, conn
-        | true, HalfClosedLocal ->
-            let active = Map.remove h2s.Id conn.ActiveStreams
-            { h2s with State = Closed }, { conn with ActiveStreams = active }
-        | true, _ ->
-            let h2s' = { h2s with State = HalfClosedRemote }
-            let active = Map.add h2s.Id h2s' conn.ActiveStreams
-            h2s', { conn with ActiveStreams = active }
-        | _ -> h2s, conn
 
     let closeLocalStream sid (conn: ConnectionState) =
         match Map.tryFind sid conn.ActiveStreams with
@@ -265,8 +309,6 @@ module ServerConnection =
             { conn with ActiveStreams = Map.add sid h2s' conn.ActiveStreams }
         | Some h2s when h2s.State = HalfClosedRemote -> { conn with ActiveStreams = Map.remove sid conn.ActiveStreams }
         | _ -> conn
-
-
 
     let (|ResettableState|_|) state =
         match state with
@@ -349,36 +391,50 @@ module ServerConnection =
             |> Transition.streamClosed h2s.Id
 
     let inline private openStream (fh: FrameHeader) (hb: HeadersBody) (conn: ConnectionState) =
-        let state =
-            if FrameHeader.hasFlag HeadersFlags.PRIORITY fh && fh.StreamId = hb.Dependency then
-                Closed
-            elif FrameHeader.hasFlag END_STREAM fh then
-                HalfClosedRemote
-            else
-                Open
-
-        let h2s =
-            { Id = fh.StreamId
-              State = state
-              Window = FlowControlWindow(conn.InitialWindowSize) }
-
         let conn' =
             { conn with
-                NextStreamId = h2s.Id + 2u
-                OpenedStreams = RangeList.add isAdjacentStreams conn.OpenedStreams h2s.Id }
+                NextStreamId = fh.StreamId + 2u
+                OpenedStreams = RangeList.add isAdjacentStreams conn.OpenedStreams fh.StreamId }
 
-        if state = Closed then
-            conn' |> Transition.streamError ErrorCode.PROTOCOL_ERROR h2s.Id
+        if FrameHeader.hasFlag HeadersFlags.PRIORITY fh && fh.StreamId = hb.Dependency then
+            conn' |> Transition.streamError ErrorCode.PROTOCOL_ERROR fh.StreamId
         else
-            { conn' with ActiveStreams = conn.ActiveStreams |> Map.add h2s.Id h2s }
+            let state =
+                if FrameHeader.hasFlag HeadersFlags.END_STREAM fh then
+                    HalfClosedRemote
+                else
+                    Open
+
+            let h2s =
+                { State = state
+                  Id = fh.StreamId
+                  DataBudget = ValueNone
+                  Window = FlowControlWindow(conn.InitialWindowSize) }
+
+            conn'
+            |> ConnectionState.addStream h2s
             |> decodeFieldsFrame Header fh hb.FieldFragment h2s
+
+    let inline private acceptData (h2s: H2Stream) (fh: FrameHeader) (body: DataBody) conn =
+        match h2s.DataBudget with
+        | ValueSome budget when budget < body.Data.Size -> resetStream ErrorCode.PROTOCOL_ERROR h2s conn
+        | ValueNone ->
+            match closeRemoteStream fh h2s conn with
+            | Error code -> resetStream code h2s conn
+            | Ok(str, cnx) -> Transition.content body.Data str cnx
+        | ValueSome budget ->
+            let h2s' = { h2s with DataBudget = ValueSome(budget - body.Data.Size) }
+            let conn' = ConnectionState.addStream h2s' conn
+
+            match closeRemoteStream fh h2s' conn' with
+            | Error code -> resetStream code h2s conn
+            | Ok(str, cnx) -> Transition.content body.Data str cnx
 
     let inline private validatePriority (fh: FrameHeader) (pb: PriorityBody) conn =
         if pb.Dependency = fh.StreamId then
             Transition.streamError ErrorCode.PROTOCOL_ERROR fh.StreamId conn
         else
             Transition.pending conn
-
 
     let inline private protocolError conn =
         Transition.connectionError ErrorCode.PROTOCOL_ERROR conn
@@ -418,13 +474,12 @@ module ServerConnection =
         | ValueNone, (Idle | Open), Headers _ when isRefused sid conn -> Transition.streamRefused sid conn //TODO: update HPACK table
         | ValueNone, Idle, Headers body -> openStream frame.Header body conn
         | ValueNone, (Open | HalfClosedLocal), Headers body when Frame.hasFlag HeadersFlags.END_STREAM frame -> // trailers
-            let struct (str', conn') = closeRemoteStream frame.Header str conn
-            decodeFieldsFrame Trailer frame.Header body.FieldFragment str' conn'
+            match closeRemoteStream frame.Header str conn with
+            | Error code -> resetStream code str conn
+            | Ok(str', conn') -> decodeFieldsFrame Trailer frame.Header body.FieldFragment str' conn'
         | ValueNone, (Open | HalfClosedLocal), Headers _ -> resetStream ErrorCode.PROTOCOL_ERROR str conn
         | ValueNone, (Open | HalfClosedLocal), Data _ when isRefused sid conn -> Transition.pending conn
-        | ValueNone, (Open | HalfClosedLocal), Data body ->
-            let struct (str', conn') = closeRemoteStream frame.Header str conn
-            Transition.content str' body.Data conn'
+        | ValueNone, (Open | HalfClosedLocal), Data body -> acceptData str frame.Header body conn
         | ValueNone, (Open | HalfClosedRemote | HalfClosedLocal), WindowUpdate body ->
             updateStreamWindow str body.Increment conn
         | ValueNone, HalfClosedRemote, _ -> resetStream ErrorCode.STREAM_CLOSED str conn

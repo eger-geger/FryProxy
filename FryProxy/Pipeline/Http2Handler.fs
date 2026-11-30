@@ -158,8 +158,15 @@ let private executePipelineCore
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame goAway, connectionCts.Token)
                         do responses.Writer.Complete()
                         do! frameEnum.DisposeAsync()
-                    | StreamError(streamId, code) ->
-                        let rst = Frame.reset streamId code
+                    | StreamError(sid, code) ->
+                        match responders |> Map.tryFind sid with
+                        | Some(_, cts) ->
+                            use source = cts
+                            do source.Cancel()
+                            responders <- Map.remove sid responders
+                        | Option.None -> ()
+                        
+                        let rst = Frame.reset sid code
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame rst, connectionCts.Token)
                     | StreamClosed sid ->
                         match responders |> Map.tryFind sid with

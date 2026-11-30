@@ -41,7 +41,7 @@ let transitionTestCases =
 
       tc "remaining data"
       <| Frame.emptyData 1u
-      <| Transition.content (H2Stream.Open 1u) (MemoryByteSeq()) shuttingDownCnx
+      <| Transition.content (MemoryByteSeq()) (H2Stream.Open 1u) shuttingDownCnx
 
       pending "remaining data on ignored stream" (Frame.emptyData 11u |> Frame.withFlags HeadersFlags.END_STREAM)
 

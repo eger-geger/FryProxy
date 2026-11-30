@@ -37,7 +37,10 @@ let transitionTestCases =
         |> List.map FieldPack.Default
 
     let trailerBytes, trailerTable = Table.encodeFieldsMem openingTable trailerFields
-    let invalidTrailerFields = [ { Name = ":status"; Value = "200" } ] |> List.map FieldPack.NotIndexed
+
+    let invalidTrailerFields =
+        [ { Name = ":status"; Value = "200" } ] |> List.map FieldPack.NotIndexed
+
     let invalidTrailerBytes, _ = Table.encodeFieldsMem openingTable invalidTrailerFields
 
     let openCnx = createOpenCnx ()
@@ -87,7 +90,7 @@ let transitionTestCases =
 
       tc "data frame"
       <| Frame.binaryData 1u binaryData
-      <| Transition.content (H2Stream.Open 1u) (MemoryByteSeq binaryData) openCnx
+      <| Transition.content (MemoryByteSeq binaryData) (H2Stream.Open 1u) openCnx
 
       tc "unexpected continuation frame"
       <| Frame.continuation 1u ReadOnlyMemory.Empty
@@ -101,9 +104,7 @@ let transitionTestCases =
       <| Frame.windowUpdate 1u 0u
       <| Transition.streamError ErrorCode.PROTOCOL_ERROR 1u { openCnx with ActiveStreams = Map.empty }
 
-      tc "window update"
-      <| Frame.windowUpdate 1u 10u
-      <| Transition.pending openCnx
+      tc "window update" <| Frame.windowUpdate 1u 10u <| Transition.pending openCnx
 
       tc "push promise"
       <| Frame.pushPromise 1u

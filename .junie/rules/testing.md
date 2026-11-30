@@ -1,16 +1,18 @@
 # Test Scope & Iteration
 
-- Increase test coverage incrementally while iterating on new code.
-- Start with the simplest possible smoke test only after the core implementation has been reviewed.
-- Expand test coverage and edge cases once the functional interface and behavior have settled.
+- Add tests incrementally, with coverage proportional to the complexity and risk of the change.
+- Once the behavior and interface are understood, begin with a small test that exercises the main path, then add cases
+  for meaningful boundaries, failure modes, and regressions.
+- Keep tests focused on observable behavior and update them when supported behavior or its assumptions change.
 
 # Test Assertions & F# Idioms
 
-- Prefer comparing complete values (records, lists, structs) for equality rather than individual properties.
-- When comparing discriminated unions or Result types, compare directly against the expected union member / constructor
-  (e.g., `Ok struct (fields, table)`).
-- Prefer asserting directly in pipeline expressions (`actual |> should equal <| expected`) rather than introducing
-  intermediate variables solely for expected values.
+- Prefer comparing complete values (such as records, lists, and structs) when that gives a clear check of the contract;
+  assert individual properties when they make the intent more precise.
+- For discriminated unions and `Result` values, compare directly with the expected case and payload where practical (for
+  example, `Ok struct (fields, table)`).
+- Prefer direct pipeline assertions (`actual |> should equal <| expected`) over intermediate variables used only to hold
+  expected values.
 - When an assertion does not fit on a single line, place `|> should equal` on the same line as the actual value,
   then put `<|` on the next line followed by the expected value with indented fields:
   ```f#
@@ -23,39 +25,53 @@
 
 # Test Design & Architecture
 
-- Prefer data-driven tests (`[<TestCase>]` / `[<TestCaseSource>]`) for pure, stateless functions.
-- Use separate, focused test cases when mutable state or side effects are involved (e.g., writing to buffers,
-  streaming).
-- Prefer end-to-end round-trip assertions (e.g., encode -> parse/decode) where parser/decoder pairs exist.
-- Mirror production module hierarchy in test modules and separate distinct feature suites into dedicated test files.
-- Avoid redundant test cases: for symmetric or pattern-based functions, one representative case per category is
-  sufficient. For example, test one consecutive pair instead of three, one symmetric pair instead of two, and one
-  gap case instead of multiple gaps of different sizes. Keep only cases that exercise distinct code paths or edge
-  cases (e.g., underflow at max value).
+- Choose test structure to fit the behavior. Data-driven tests (such as NUnit's `[<TestCase>]` / `[<TestCaseSource>]`)
+  work well for independent inputs to pure functions; use focused tests when setup, mutation, side effects, or event
+  order are important.
+- Round-trip tests (for example, encode then decode) are useful for paired operations, but can let matching defects
+  cancel out. Where useful, supplement them with known examples or independently specified expected results.
+- Keep related tests discoverable and organized around the feature or production module; use separate files when that
+  improves navigation.
+- Avoid redundant cases, but cover distinct behavior classes, boundaries, and relevant failure paths. A representative
+  case is enough for equivalent inputs, while combinations that exercise different logic or guard against regressions
+  deserve separate coverage.
 
 # Fluent Test Cases
 
-- For a pure function with many scenarios, define a local `TestCaseData` factory that accepts a readable case name, the
-  function input, and the expected result. Set `TestName` and `ExpectedResult` on the generated case.
-- Add small helpers for common outcomes (for example, positive and negative cases) so each case states only its
-  scenario-specific input and expected values.
-- When a case fits on one line, use ordinary application without redundant `<|` operators
-  (for example, `tc "case name" input expected`). For longer cases, put the case name first, then chain the input
-  and expected result with `<|` on separate lines. Use parentheses when needed to keep compound expressions grouped,
-  and keep long cases readable without obscuring their order.
-- For long expected byte lists, split the bytes into meaningful segments (for example, frame header, payload, and
-  padding) as separate list literals joined with `@`. Put the first segment after `<|` and align each continuation
-  `@ [ ... ]` line with it.
-- With NUnit's `ExpectedResult`, make the `[<TestCaseSource>]` test function return the function's actual result
-  directly; NUnit compares it with the case's expected result. Prefer comparing complete results, including option/
-  `voption` and record values.
-- Explicitly annotate helper parameters when their types are not inferred clearly, especially in local test-case
-  factories.
-- Pass separate test-case arguments as separate parameters; do not group them into tuples just to pass them through a
-  helper.
-- Pass test-case arguments directly to `TestCaseData`; do not explicitly `box` them.
+- For a pure function with many scenarios, a local `TestCaseData` factory can keep case names, inputs, and expected
+  results consistent. Set `TestName` and `ExpectedResult` on generated NUnit cases when those features improve
+  readability.
+- Use small helpers for repeated setup or common outcomes when they leave each case's scenario-specific inputs and
+  expectations clear.
+- Keep short cases concise (for example, `tc "case name" input expected`). Format longer cases so the name, inputs, and
+  expected result remain easy to distinguish; use parentheses where needed to make grouping clear.
+- For long expected byte lists, split the bytes into meaningful segments (for example, header, payload, and padding)
+  joined with `@`, and keep continuation lines aligned and readable.
+- With NUnit's `ExpectedResult`, return the actual result directly from the `[<TestCaseSource>]` test function so NUnit
+  compares it with the expected value. Compare complete results, including option/`voption` and record values, when that
+  best expresses the contract.
+- Annotate helper parameters when their types are not clear from context, especially in local test-case factories.
+- Pass separate test-case arguments separately when that makes cases clearer; avoid tuples used only to route arguments
+  through a helper.
+- Pass test-case arguments directly to `TestCaseData` rather than explicitly boxing them.
+
+# Stateful, Non-Data-Driven Tests
+
+- For stateful transitions, streaming, or event sequences, use focused tests that make each scenario's important actions
+  and outcomes visible. Data-driven tests can still be appropriate when the state progression is uniform and remains
+  easy to follow.
+- Assert intermediate results before using them in later steps when those results are part of the behavior under test;
+  avoid helpers that hide meaningful transitions or defer all checks until the end.
+- Prefer asserting the actual result and its meaningful payload directly. Keep test-only adapters or projections only
+  when they improve clarity without hiding or weakening the contract being checked.
+- Use helpers for repeated input construction and setup, not to obscure scenario progression. Prepare state through
+  supported APIs where practical rather than editing internal collections directly.
+- Name tests concisely and describe the behavior. In F#, readable backtick names are useful; keep local bindings short
+  but meaningful, using suffixes for repeated steps when that improves clarity.
 
 # Working with Byte Buffers & Streams
 
-- Use `System.Buffers.ArrayBufferWriter<byte>` by default as the substitute for `System.Buffers.IBufferWriter<byte>`.
-- Manage buffer writers and streams locally inside the test body to avoid shared mutable state between test runs.
+- When a test needs an in-memory implementation of `System.Buffers.IBufferWriter<byte>`, use
+  `System.Buffers.ArrayBufferWriter<byte>` unless the scenario requires another implementation.
+- Keep mutable buffer writers and streams local to each test unless shared fixture state is intentional and safely reset
+  between tests.

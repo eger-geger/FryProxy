@@ -31,7 +31,6 @@ jobs:
         run: dotnet test --nologo --no-build --verbosity normal -- NUnit.NumberOfTestWorkers=3
 
       - name: h2spec
-        continue-on-error: true
         run: dotnet test --nologo --no-build --filter "Category=h2spec" --logger "console"
 
       - name: Report

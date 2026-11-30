@@ -52,4 +52,4 @@ let ``closes local and remote streams`` () =
 
     transition state0 (Frame.emptyData 1u |> Frame.withFlags DataFlags.END_STREAM)
     |> should equal
-    <| Transition.content (H2Stream.Closed 1u) ByteBuffer.empty state1
+    <| Transition.content ByteBuffer.empty (H2Stream.Closed 1u) state1
