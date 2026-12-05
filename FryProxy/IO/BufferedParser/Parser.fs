@@ -4,6 +4,7 @@ open System
 open System.Buffers
 open System.Buffers.Binary
 open System.Collections.Generic
+open FryProxy.Extension
 open FryProxy.IO
 open ParseResult
 
@@ -24,7 +25,7 @@ let inline bind (binder: 'a -> Parser<'b>) (parser: Parser<'a>) : Parser<'b> =
 
 /// Transform value inside parser.
 let inline map fn (parser: Parser<'a>) : Parser<'b> =
-    parser >> map (fun (s', a) -> (s', fn a))
+    parser >> map (fun struct (s', a) -> (s', fn a))
 
 /// Ignore parsed value.
 let inline ignore p = map ignore p
@@ -32,14 +33,14 @@ let inline ignore p = map ignore p
 /// Unwrap parsed value option, failing parser when empty.
 let inline flatmap (fn: 'a -> 'b Option) (parser: Parser<'a>) : Parser<'b> =
     parser
-    >> ParseResult.bind (fun (s, a) ->
+    >> ParseResult.bind (fun struct (s, a) ->
         match fn a with
         | Some b -> ParseResult.unit (s, b)
         | None -> error $"failed {typeof<'a>} -> {typeof<'b>}")
 
 /// Fail the parser unless parsed value satisfies given condition.
 let inline must msg cond parser : Parser<_> =
-    let validate (s, a) =
+    let validate struct (s, a) =
         if cond a then
             ParseResult.unit (s, a)
         else
@@ -51,7 +52,7 @@ let inline must msg cond parser : Parser<_> =
 let inline commit (parser: Parser<'a>) : Parser<'a> =
     fun (rb, state) ->
         parser (rb, state)
-        |> ParseResult.map (fun (s', a) ->
+        |> ParseResult.map (fun struct (s', a) ->
             match s' with
             | Running { Offset = 0us } -> s', a
             | Running { Offset = lo } -> let _ = rb.Discard(int lo) in Running { Offset = 0us }, a
@@ -59,7 +60,7 @@ let inline commit (parser: Parser<'a>) : Parser<'a> =
 
 /// Commit and execute parser, returning parsed value.
 let inline run rb (parser: Parser<'a>) =
-    (rb, Running { Offset = 0us }) |> commit parser |> ParseResult.map snd
+    (rb, Running { Offset = 0us }) |> commit parser |> ParseResult.map sndv
 
 /// Parse stream using temporary memory buffer.
 let inline runS (parser: Parser<'a>) stream =
@@ -140,7 +141,7 @@ let decoder decode : Parser<'a> =
                     let! pending = rb.Pick()
 
                     match tryDecode offset pending with
-                    | ValueSome(s, x) -> return (s, x)
+                    | ValueSome(s, x) -> return struct (s, x)
                     | ValueNone -> return! fail "unable to decode byte sequence"
                 }
 

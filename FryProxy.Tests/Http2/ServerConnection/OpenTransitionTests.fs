@@ -23,10 +23,11 @@ let openingHeaderBytes, openingTable =
 let createOpenCnx () =
     let zeroCnx = { ServerConnection.Empty with HPackTable = zeroTable }
 
-    let struct (cnx, _) =
+    let cnx =
         Frame.headers 1u openingHeaderBytes
         |> Frame.withFlags HeadersFlags.END_HEADERS
         |> ServerConnection.transition zeroCnx
+        |> fstv
 
     cnx
 

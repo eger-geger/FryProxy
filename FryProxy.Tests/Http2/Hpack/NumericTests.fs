@@ -1,6 +1,7 @@
 ﻿module FryProxy.Tests.Http2.Hpack.NumericTests
 
 open System
+open FryProxy.Extension
 open FryProxy.Http2.Hpack
 open NUnit.Framework
 open FsUnit
@@ -28,8 +29,8 @@ let testEncode (prefix, n) =
 [<TestCase(3, "11111|10011010|1010", ExpectedResult = 1337us)>]
 let testDecode (offset, bytes: string) =
     bytes.Split('|')
-    |> Array.map(fun s -> Convert.ToByte(s, 2))
-    |> Decoder.runArr(NumericLit.decode offset)
+    |> Array.map (fun s -> Convert.ToByte(s, 2))
+    |> Decoder.runArr (NumericLit.decode offset)
     |> Result.defaultValue NumericLit.zero
     |> NumericLit.toUint16
     |> Result.defaultValue 0us
@@ -46,6 +47,6 @@ let testValueOverflow () =
 [<TestCase("fffe ffff ff0f")>]
 let testDecodeError (hex: string) =
     let octets = Hex.decodeSpan hex
-    
-    let struct (res, _) = (NumericLit.decode 0).Invoke octets
+
+    let res = (NumericLit.decode 0).Invoke octets |> fstv
     res |> should be (ofCase <@ Result<NumericLit, string>.Error("") @>)

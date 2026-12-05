@@ -4,6 +4,7 @@ open System
 open System.IO
 open System.IO.Pipelines
 open System.Threading.Channels
+open FryProxy.Extension
 open FryProxy.Http
 open FryProxy.Http2
 open FryProxy.Http2.Frames
@@ -73,7 +74,7 @@ let ``writes correct frames`` (messages: OutboundMessage list) (expectedBody: by
 
         let decodedFields =
             Table.decodeFields Table.empty headerFragment.Span
-            |> Result.map (fun struct (fields, _) -> fields |> List.map FieldPack.field)
+            |> Result.map (fstv >> List.map FieldPack.field)
 
         decodedFields
         |> Result.defaultWith (fun error -> failwithf $"Could not decode headers: %A{error}")

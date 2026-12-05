@@ -40,7 +40,7 @@ let failedTransitionTestCases =
         TestCaseData(pendingCnx, secondFrame, ExpectedResult = expected).SetName(name)
 
     let failed name (secondFrame: Frame) =
-        let struct (pendingCnx, _) = ServerConnection.transition zeroCnx firstFrame
+        let pendingCnx = ServerConnection.transition zeroCnx firstFrame |> fstv
 
         tc name pendingCnx secondFrame
         <| Transition.connectionError ErrorCode.PROTOCOL_ERROR pendingCnx
@@ -236,10 +236,11 @@ let testLocalEndDuringPendingTrailers () =
             ActiveStreams = Map.ofList [ 1u, H2Stream.Open 1u ]
             OpenedStreams = [ (1u, 1u) ] }
 
-    let struct (pending, _) =
+    let pending =
         Frame.headers 1u bytes
         |> Frame.withFlags HeadersFlags.END_STREAM
         |> ServerConnection.transition cnx
+        |> fstv
 
     let closing = ServerConnection.closeLocalStream 1u pending
     closing.ActiveStreams |> shouldEqual Map.empty
@@ -284,8 +285,8 @@ let testMultipleContinuationsOnHalfClosedStream () =
     let expectedCnx = { cnx with PendingFields = ValueNone; HPackTable = table3 }
 
     // First CONTINUATION without END_HEADERS accumulates into pending buffer
-    let struct (cnxAfterFirst, _) =
-        Frame.continuation 1u bytes2 |> ServerConnection.transition cnx
+    let cnxAfterFirst =
+        Frame.continuation 1u bytes2 |> ServerConnection.transition cnx |> fstv
 
     // Second CONTINUATION with END_HEADERS completes the header block
     Frame.continuation 1u bytes3
@@ -425,8 +426,10 @@ let testMultipleTrailerContinuationsOnOpenStream () =
     |> shouldEqual (Transition.pending halfClosedCnx)
 
     // First CONTINUATION without END_HEADERS accumulates
-    let struct (cnxAfterFirst, _) =
-        Frame.continuation 1u trailerBytes2 |> ServerConnection.transition halfClosedCnx
+    let cnxAfterFirst =
+        Frame.continuation 1u trailerBytes2
+        |> ServerConnection.transition halfClosedCnx
+        |> fstv
 
     // Second CONTINUATION with END_HEADERS completes the trailer block
     Frame.continuation 1u trailerBytes3

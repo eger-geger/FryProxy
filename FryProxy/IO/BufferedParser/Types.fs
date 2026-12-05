@@ -22,18 +22,18 @@ type ParseState =
     | Running of Active: ActiveState
     | Yielded of Paused: IConsumable
 
-type 'a ParseResult = (ParseState * 'a) ValueTask
+type 'a ParseResult = (struct (ParseState * 'a)) ValueTask
 type 'a Parser = ReadBuffer * ParseState -> 'a ParseResult
 type 'a StrictParser = ReadBuffer * ActiveState -> 'a ParseResult
 
 module ParseResult =
 
-    let unit = ValueTask.FromResult<ParseState * 'a>
+    let inline unit a : 'a ParseResult = ValueTask.FromResult a
 
     let inline liftTask (task: 'a Task) = ValueTask<'a>(task)
 
-    let inline error msg =
-        ValueTask.FromException<ParseState * 'a>(ParseError msg)
+    let inline error msg : 'a ParseResult =
+        ValueTask.FromException<_>(ParseError msg)
 
     let inline bind (binder: 'a -> 'b ValueTask) (valueTask: 'a ValueTask) =
         liftTask

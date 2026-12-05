@@ -30,6 +30,7 @@
         <Compile Include="Constraints\ResponseEqual.fs" />
         <Compile Include="Constraints\ThrowAsync.fs" />
         <Compile Include="Constraints\Operators.fs" />
+        <Compile Include="Extension\OperatorsTests.fs" />
         <Compile Include="Extension\OptionTests.fs"/>
         <Compile Include="Extension\ListTests.fs" />
         <Compile Include="Lib\RangeListTests.fs" />

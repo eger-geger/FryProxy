@@ -37,6 +37,7 @@
 
     <ItemGroup>
         <Compile Include="AssemblyInfo.fs"/>
+        <Compile Include="Extension\Operators.fs"/>
         <Compile Include="Extension\Option.fs"/>
         <Compile Include="Extension\Task.fs"/>
         <Compile Include="Extension\AsyncEnum.fs"/>

@@ -3,6 +3,7 @@ module FryProxy.Tests.Http2.ServerConnection.ContentLengthTransitionTests
 #nowarn "3391"
 
 open System
+open FryProxy.Extension
 open FryProxy.Http
 open FryProxy.Http2
 open FryProxy.Http2.Frames
@@ -61,7 +62,7 @@ let ``accepts content-length matched by one final DATA frame`` () =
         requestFields [ "8" ] |> List.map FieldPack.Default
     )
 
-    let struct (_, actual2) = ServerConnection.transition conn1 (dataFrame 8 true)
+    let actual2 = ServerConnection.transition conn1 (dataFrame 8 true) |> sndv
 
     actual2 |> should equal
     <| MessageBody(
@@ -88,7 +89,7 @@ let ``accepts content-length matched across multiple DATA frames`` () =
         MemoryByteSeq(ReadOnlyMemory(Array.create 4 0uy)) :> IByteBuffer
     )
 
-    let struct (_, actual3) = ServerConnection.transition conn2 (dataFrame 4 true)
+    let actual3 = ServerConnection.transition conn2 (dataFrame 4 true) |> sndv
 
     actual3 |> should equal
     <| MessageBody(
@@ -107,7 +108,7 @@ let ``rejects DATA payload longer than content-length`` () =
         requestFields [ "8" ] |> List.map FieldPack.Default
     )
 
-    let struct (_, actual2) = ServerConnection.transition conn1 (dataFrame 9 false)
+    let actual2 = ServerConnection.transition conn1 (dataFrame 9 false) |> sndv
     actual2 |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
 
 [<Test>]
@@ -121,7 +122,7 @@ let ``rejects final DATA frame that leaves content-length unsatisfied`` () =
         requestFields [ "8" ] |> List.map FieldPack.Default
     )
 
-    let struct (_, actual2) = ServerConnection.transition conn1 (dataFrame 7 true)
+    let actual2 = ServerConnection.transition conn1 (dataFrame 7 true) |> sndv
     actual2 |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
 
 [<Test>]
@@ -135,7 +136,7 @@ let ``accepts empty final DATA frame for zero content-length`` () =
         requestFields [ "0" ] |> List.map FieldPack.Default
     )
 
-    let struct (_, actual2) = ServerConnection.transition conn1 (dataFrame 0 true)
+    let actual2 = ServerConnection.transition conn1 (dataFrame 0 true) |> sndv
 
     actual2 |> should equal
     <| MessageBody(
@@ -158,7 +159,7 @@ let ``accepts matching body when local side is half-closed`` () =
 
     let conn2 = ConnectionState.addStream { stream with State = HalfClosedLocal } conn1
 
-    let struct (_, actual2) = ServerConnection.transition conn2 (dataFrame 8 true)
+    let actual2 = ServerConnection.transition conn2 (dataFrame 8 true) |> sndv
 
     actual2 |> should equal
     <| MessageBody(
@@ -181,7 +182,7 @@ let ``rejects short body when local side is half-closed`` () =
 
     let conn2 = ConnectionState.addStream { stream with State = HalfClosedLocal } conn1
 
-    let struct (_, actual2) = ServerConnection.transition conn2 (dataFrame 7 true)
+    let actual2 = ServerConnection.transition conn2 (dataFrame 7 true) |> sndv
     actual2 |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
 
 [<Test>]
@@ -203,7 +204,7 @@ let ``rejects DATA after remote side has ended stream`` () =
         MemoryByteSeq(ReadOnlyMemory(Array.create 8 0uy)) :> IByteBuffer
     )
 
-    let struct (_, actual3) = ServerConnection.transition conn2 (dataFrame 0 true)
+    let actual3 = ServerConnection.transition conn2 (dataFrame 0 true) |> sndv
     actual3 |> should equal <| StreamError(1u, ErrorCode.STREAM_CLOSED)
 
 [<Test>]
@@ -219,13 +220,13 @@ let ``rejects DATA on an already closed stream at connection level`` () =
 
     let connClosed = { conn1 with ActiveStreams = Map.remove 1u conn1.ActiveStreams }
 
-    let struct (_, actual2) = ServerConnection.transition connClosed (dataFrame 0 true)
+    let actual2 = ServerConnection.transition connClosed (dataFrame 0 true) |> sndv
     actual2 |> should equal <| ConnectionError ErrorCode.STREAM_CLOSED
 
 [<Test>]
 let ``accepts zero content-length in HEADERS ending the stream`` () =
-    let struct (_, actual) =
-        ServerConnection.transition emptyConn (requestHeaderFrame [ "0" ] true)
+    let actual =
+        ServerConnection.transition emptyConn (requestHeaderFrame [ "0" ] true) |> sndv
 
     actual |> should equal
     <| HeaderFields(
@@ -235,8 +236,8 @@ let ``accepts zero content-length in HEADERS ending the stream`` () =
 
 [<Test>]
 let ``rejects nonzero content-length in HEADERS ending the stream`` () =
-    let struct (_, actual) =
-        ServerConnection.transition emptyConn (requestHeaderFrame [ "1" ] true)
+    let actual =
+        ServerConnection.transition emptyConn (requestHeaderFrame [ "1" ] true) |> sndv
 
     actual |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
 
@@ -244,8 +245,8 @@ let ``rejects nonzero content-length in HEADERS ending the stream`` () =
 let ``refuses request above GOAWAY last-stream limit`` () =
     let conn = { emptyConn with LastStreamId = ValueSome 0u }
 
-    let struct (_, actual) =
-        ServerConnection.transition conn (requestHeaderFrame [ "1" ] false)
+    let actual =
+        ServerConnection.transition conn (requestHeaderFrame [ "1" ] false) |> sndv
 
     actual |> should equal <| StreamError(1u, ErrorCode.REFUSED_STREAM)
 
@@ -272,27 +273,30 @@ let ``rejects nonzero content-length in fragmented HEADERS ending the stream`` (
     let struct (conn1, actual1) = ServerConnection.transition emptyConn headersFrame
     actual1 |> should equal <| TransitionResult.None
 
-    let struct (_, actual2) = ServerConnection.transition conn1 continuationFrame
+    let actual2 = ServerConnection.transition conn1 continuationFrame |> sndv
     actual2 |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
 
 [<Test; Ignore("Malformed content-length values are currently treated as if the field were absent.")>]
 let ``rejects malformed content-length values`` () =
-    let struct (_, actual) =
+    let actual =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "invalid" ] false)
+        |> sndv
 
     actual |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
 
 [<Test; Ignore("Content-length parsing does not yet enforce the digits-only field grammar.")>]
 let ``rejects leading plus sign in content-length`` () =
-    let struct (_, actual) =
+    let actual =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "+8" ] false)
+        |> sndv
 
     actual |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
 
 [<Test; Ignore("Only the first content-length field is currently considered.")>]
 let ``rejects conflicting duplicate content-length fields`` () =
-    let struct (_, actual) =
+    let actual =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8"; "9" ] false)
+        |> sndv
 
     actual |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
 
@@ -307,7 +311,7 @@ let ``rejects content-length in trailers`` () =
         requestFields [ "0" ] |> List.map FieldPack.Default
     )
 
-    let struct (_, actual2) =
-        ServerConnection.transition conn1 (trailerContentLengthFrame conn1)
+    let actual2 =
+        ServerConnection.transition conn1 (trailerContentLengthFrame conn1) |> sndv
 
     actual2 |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)

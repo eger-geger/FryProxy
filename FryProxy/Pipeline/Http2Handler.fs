@@ -145,7 +145,7 @@ let private executePipelineCore
         try
             try
                 while! frameEnum.MoveNextAsync() do
-                    responders <- Map.filter (fun _ struct (task, _) -> not task.IsCompleted) responders
+                    responders <- Map.filter (fun _ task -> not (fstv task).IsCompleted) responders
                     let struct (conn, transition) = frameEnum.Current
                     lastStreamId <- conn.LastStreamId |> ValueOption.defaultValue 0u
                     trace $"[DEMUX] {transition}"
@@ -165,7 +165,7 @@ let private executePipelineCore
                             do source.Cancel()
                             responders <- Map.remove sid responders
                         | Option.None -> ()
-                        
+
                         let rst = Frame.reset sid code
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame rst, connectionCts.Token)
                     | StreamClosed sid ->
@@ -225,11 +225,7 @@ let private executePipelineCore
                     | DiscardBody(data) -> do! data.WriteAsync(Stream.Null)
 
 
-                do!
-                    responders
-                    |> Map.values
-                    |> Seq.map (fun struct (task, _) -> task)
-                    |> Task.WhenAll
+                do! responders |> Map.values |> Seq.map fstv |> Task.WhenAll
             with
             | :? Parse.FrameSizeError ->
                 let goAway = Frame.goAway lastStreamId ErrorCode.FRAME_SIZE_ERROR
