@@ -23,8 +23,8 @@ type ParseState =
     | Yielded of Paused: IConsumable
 
 type 'a ParseResult = (struct (ParseState * 'a)) ValueTask
-type 'a Parser = ReadBuffer * ParseState -> 'a ParseResult
-type 'a StrictParser = ReadBuffer * ActiveState -> 'a ParseResult
+type 'a Parser = (struct (ReadBuffer * ParseState)) -> 'a ParseResult
+type 'a StrictParser = (struct (ReadBuffer * ActiveState)) -> 'a ParseResult
 
 module ParseResult =
 

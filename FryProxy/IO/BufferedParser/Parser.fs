@@ -9,14 +9,14 @@ open FryProxy.IO
 open ParseResult
 
 /// Parser evaluating to a constant value.
-let inline unit a : Parser<'a> = fun (_, s) -> unit (s, a)
+let inline unit a : Parser<'a> = fun struct (_, s) -> unit (s, a)
 
 /// Failed parser.
 let inline failed reason : Parser<'a> = fun _ -> error reason
 
 /// Execute parsers sequentially.
 let inline bind (binder: 'a -> Parser<'b>) (parser: Parser<'a>) : Parser<'b> =
-    fun (rb, s) ->
+    fun struct (rb, s) ->
         liftTask
         <| task {
             let! s', a = parser (rb, s)
@@ -50,7 +50,7 @@ let inline must msg cond parser : Parser<_> =
 
 /// Discard bytes consumed by parser when it succeeds.
 let inline commit (parser: Parser<'a>) : Parser<'a> =
-    fun (rb, state) ->
+    fun struct (rb, state) ->
         parser (rb, state)
         |> ParseResult.map (fun struct (s', a) ->
             match s' with
@@ -59,8 +59,8 @@ let inline commit (parser: Parser<'a>) : Parser<'a> =
             | Yielded _ as ls -> ls, a)
 
 /// Commit and execute parser, returning parsed value.
-let inline run rb (parser: Parser<'a>) =
-    (rb, Running { Offset = 0us }) |> commit parser |> ParseResult.map sndv
+let inline run rb (parser: _ Parser) =
+    struct (rb, Running { Offset = 0us }) |> commit parser |> ParseResult.map sndv
 
 /// Parse stream using temporary memory buffer.
 let inline runS (parser: Parser<'a>) stream =
@@ -72,7 +72,7 @@ let inline runS (parser: Parser<'a>) stream =
 
 /// Commit sub-parser repeatedly as long as it succeeds and return results as list.
 let inline eager (parser: Parser<'a>) : Parser<'a list> =
-    fun (rb, s) ->
+    fun struct (rb, s) ->
         liftTask
         <| task {
             let mutable state = s
@@ -92,23 +92,23 @@ let inline eager (parser: Parser<'a>) : Parser<'a list> =
 
 /// Force lazy parser evaluation, failing if not yet completed.
 let inline unyielding (parser: 'a StrictParser) : 'a Parser =
-    fun (rb, s) ->
+    fun struct (rb, s) ->
         match s with
         | Running state -> parser (rb, state)
         | Yielded x when x.Consumed.IsCompleted -> parser (rb, { Offset = 0us })
         | Yielded x -> error $"{x} has not been consumed yet"
 
 /// Lazy parser evaluating to a raw buffer content.
-let inline bytes n : Parser<IByteBuffer> =
+let inline bytes n : IByteBuffer Parser =
     unyielding
-    <| fun (rb, _) ->
+    <| fun struct (rb, _) ->
         let span = BufferSpan(rb, uint64 n)
         ParseResult.unit (Yielded span, span)
 
 /// Lazy parser evaluating to another parser to produce a sequence.
 let inline unfold generator : struct ('s * 'r) IAsyncEnumerable Parser =
     unyielding
-    <| fun (rb, state) ->
+    <| fun struct (rb, state) ->
         let iter = LazyIter(generator, rb, Running state)
         ParseResult.unit (Yielded iter, iter.ToEnumerable())
 
@@ -129,7 +129,7 @@ let decoder decode : Parser<'a> =
         error $"Decoding {typeof<'a>} failed: {cause}"
 
     unyielding
-    <| fun (rb, { Offset = offset }) ->
+    <| fun struct (rb, { Offset = offset }) ->
         if int offset > rb.Capacity then
             fail "offset beyond capacity"
         else
@@ -174,7 +174,7 @@ let pickByte: byte Parser =
 /// Parses consuming leading sequence of bytes into provided buffer until it fills.
 let pickBuffer (dst: byte Memory) : byte ReadOnlyMemory Parser =
     unyielding
-    <| fun (rb, { Offset = offset }) ->
+    <| fun struct (rb, { Offset = offset }) ->
         if offset > 0us then
             error "parser must be commited"
         else
@@ -195,7 +195,7 @@ let discard (n: uint64) =
         unit ()
     else
         unyielding
-        <| fun (rb, { Offset = offset }) ->
+        <| fun struct (rb, { Offset = offset }) ->
             if offset > 0us then
                 error "parser must be committed"
             else
