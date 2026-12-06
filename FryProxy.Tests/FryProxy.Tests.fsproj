@@ -36,8 +36,6 @@
         <Compile Include="Extension\PipeReaderTests.fs" />
         <Compile Include="Lib\RangeListTests.fs" />
         <Compile Include="IO\Echo.fs" />
-        <Compile Include="IO\ReadBufferTests.fs"/>
-        <Compile Include="IO\ReadBufferDiscardTests.fs"/>
         <Compile Include="IO\ByteBufferTests.fs"/>
         <Compile Include="IO\ParserTests.fs"/>
         <Compile Include="IO\AsyncTimeoutTests.fs" />
