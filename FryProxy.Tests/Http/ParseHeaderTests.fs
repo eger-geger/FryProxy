@@ -84,7 +84,7 @@ let testSucceeds (lines: seq<string>) =
         use sharedMemory = MemoryPool<byte>.Shared.Rent(4096)
         let buffer = ReadBuffer(sharedMemory.Memory, stream)
 
-        return! Parser.run buffer Parse.requestHeader
+        return! Parser.run buffer.Reader Parse.requestHeader
     }
 
 let invalidHeader: string list seq =
@@ -104,4 +104,4 @@ let testFails (lines: seq<string>) =
     use sharedMemory = MemoryPool<byte>.Shared.Rent(4096)
     let buffer = ReadBuffer(sharedMemory.Memory, stream)
 
-    Parse.requestHeader |> Parser.run buffer |> shouldThrowAsync<ParseError>.From
+    Parse.requestHeader |> Parser.run buffer.Reader |> shouldThrowAsync<ParseError>.From

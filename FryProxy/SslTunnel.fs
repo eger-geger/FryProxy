@@ -29,7 +29,7 @@ module OpaqueTunnel =
     let copy (src: ReadBuffer) (dst: Stream) =
         task {
             try
-                let! _ = ReadBuffer.copyToStream src UInt64.MaxValue dst
+                let! _ = src.Reader.CopyToAsync dst
                 do ()
             with :? EndOfStreamException ->
                 do ()

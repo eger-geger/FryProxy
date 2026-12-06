@@ -1,6 +1,7 @@
 ﻿module FryProxy.Http2.Parse
 
 open System
+open System.Buffers
 open FryProxy.IO.BufferedParser
 open FryProxy.Http2
 open FryProxy.Http2.Frames
@@ -11,45 +12,45 @@ type FrameSizeError(message: string) =
 
 let private preface = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"B
 
+let private startsWith (prefix: byte ReadOnlySpan) (buff: byte ReadOnlySequence) =
+    let reader = SequenceReader(buff) in reader.IsNext prefix
+
 let httpVersion: Parser<struct (uint8 * uint8)> =
-    let peekVersion (buff: ReadOnlyMemory<byte>) : struct (uint16 * struct (uint8 * uint8)) voption =
-        let span = buff.Span
+    Parser.peekExactly 7u (fun buff ->
+        let reader = SequenceReader(buff)
 
-        if span.StartsWith "PRI"B then
-            ValueSome struct (0us, struct (2uy, 0uy)) //TODO: better version representation
+        if reader.IsNext "PRI"B then
+            struct (2uy, 0uy) //TODO: better version representation
         elif
-            span.StartsWith "GET"B
-            || span.StartsWith "POST"B
-            || span.StartsWith "HEAD"B
-            || span.StartsWith "PUT"B
-            || span.StartsWith "DELETE"B
-            || span.StartsWith "CONNECT"B
-            || span.StartsWith "OPTIONS"B
-            || span.StartsWith "TRACE"B
-            || span.StartsWith "PATCH"B
+            reader.IsNext "GET"B
+            || reader.IsNext "POST"B
+            || reader.IsNext "HEAD"B
+            || reader.IsNext "PUT"B
+            || reader.IsNext "DELETE"B
+            || reader.IsNext "CONNECT"B
+            || reader.IsNext "OPTIONS"B
+            || reader.IsNext "TRACE"B
+            || reader.IsNext "PATCH"B
         then
-            ValueSome struct (0us, struct (1uy, 1uy))
+            struct (1uy, 1uy)
         else
-            ValueNone
-
-    Parser.decoder peekVersion
+            struct (0uy, 0uy))
+    |> Parser.bind (function
+        | struct (0uy, 0uy) -> Parser.failed "Unknown HTTP method"
+        | version -> Parser.unit version)
 
 let connectionPreface: Parser<bool> =
-    Parser.decoder (fun buff ->
-        if buff.Length < preface.Length then
-            ValueNone
-        else if buff.Slice(0, preface.Length).Span.SequenceEqual(preface) then
-            ValueSome struct (uint16 preface.Length, true)
+    Parser.peekExactly (uint32 preface.Length) (fun buff ->
+        startsWith (ReadOnlySpan.op_Implicit preface) buff)
+    |> Parser.bind (fun matches ->
+        if matches then
+            Parser.discard (uint64 preface.Length) |> Parser.map (fun () -> true)
         else
-            ValueSome struct (0us, false))
+            Parser.unit false)
     |> Parser.commit
 
 let frameHeader: Parser<FrameHeader> =
-    Parser.decoder (fun buff ->
-        if buff.Length < 9 then
-            ValueNone
-        else
-            ValueSome struct (9us, FrameHeader.decode (buff.Slice(0, 9).Span)))
+    Parser.decodeExactly 9u (fun buff -> FrameHeader.decode (buff.ToArray().AsSpan()))
 
 let inline paddingAndBodySize (fh: FrameHeader) : (struct (byte * uint)) Parser =
     let padded = FrameHeader.hasFlag FrameFlags.PADDED fh
@@ -112,7 +113,7 @@ let headersFrame (fh: FrameHeader) : HeadersBody Parser =
             | ValueNone -> int bodySize - int padSize
 
         let mem = Memory(Array.zeroCreate fragmentSize)
-        let! block = Parser.pickBuffer mem
+        let! block = Parser.pickBuffer mem |> Parser.commit
         do! Parser.discard (uint64 padSize)
 
         let exclusive, dependency, weight =
@@ -135,16 +136,18 @@ let resetFrame: ResetBody Parser =
     |> Parser.map (fun code -> { ErrorCode = code })
 
 
-let inline private decodeSettingsFrame (fh: FrameHeader) (buf: byte ReadOnlyMemory) =
+let inline private decodeSettingsFrame (fh: FrameHeader) (buf: ReadOnlySequence<byte>) =
     if fh.Length % 6u <> 0u then
         raise (FrameSizeError($"SETTINGS frame length {fh.Length} is not a multiple of 6"))
-    elif uint buf.Length < fh.Length then
-        ValueNone
     else
-        SettingsBody.decode (buf.Span.Slice(0, int fh.Length))
-        |> ValueOption.map (fun body -> struct (uint16 fh.Length, body))
+        SettingsBody.decode (buf.Slice(0L, int64 fh.Length).ToArray().AsSpan())
+        |> ValueOption.defaultWith (fun () -> raise (FrameSizeError "Invalid SETTINGS frame payload"))
 
-let settingsFrame (fh: FrameHeader) : SettingsBody Parser = Parser.decoder (decodeSettingsFrame fh)
+let settingsFrame (fh: FrameHeader) : SettingsBody Parser =
+    if fh.Length = 0u then
+        Parser.unit { Settings = [] }
+    else
+        Parser.decodeExactly fh.Length (decodeSettingsFrame fh)
 
 let pingFrame: PingBody Parser =
     bufferedParser {
@@ -177,7 +180,7 @@ let pushPromiseFrame (fh: FrameHeader) : PushPromiseBody Parser =
         let! promised = streamId |> Parser.commit
 
         let blockSize = int bodySize - 4 - int padSize
-        let! block = blockSize |> Array.zeroCreate |> Memory |> Parser.pickBuffer
+        let! block = blockSize |> Array.zeroCreate |> Memory |> Parser.pickBuffer |> Parser.commit
         do! Parser.discard (uint64 padSize)
 
         return { PadLength = padSize; Promised = promised; FieldBlock = block }

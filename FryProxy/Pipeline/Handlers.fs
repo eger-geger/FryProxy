@@ -42,7 +42,7 @@ let writeRequestPrompt (clientBuffer: ReadBuffer) (req: RequestMessage) (serverB
                 | :? IOException as err -> do serviceUnavailable <| fmtFailure "sending request header" err
 
                 try
-                    let! line = Parse.continueLine |> Parser.run serverBuffer
+                    let! line = Parse.continueLine |> Parser.run serverBuffer.Reader
                     return ValueSome line
                 with
                 | :? ParseError -> return ValueNone
@@ -94,11 +94,11 @@ let writeRequestResolvingExpectation (clientBuffer: ReadBuffer) (req: RequestMes
     | None -> writeRequestPlain req serverBuffer
 
 /// Parse response message from the buffer and convert IO and parsing errors to failures with a status code.
-let readResponse buffer =
+let readResponse (buffer: ReadBuffer) =
     ValueTask.FromTask
     <| task {
         try
-            return! Parse.response |> Parser.run buffer
+            return! Parse.response |> Parser.run buffer.Reader
         with
         | BufferReadError(:? ReadTimeoutException) -> return gatewayTimeout "reading response"
         | BufferReadError(:? IOException as err) -> return badGateway <| fmtFailure "reading response" err
@@ -106,10 +106,10 @@ let readResponse buffer =
     }
 
 /// Parse request message from the buffer and convert IO and parsing errors to failures with a status code.
-let readRequest buffer =
+let readRequest (buffer: ReadBuffer) =
     task {
         try
-            return! Parse.request |> Parser.run buffer
+            return! Parse.request |> Parser.run buffer.Reader
         with
         | BufferReadError(:? ReadTimeoutException) -> return requestTimeout "reading request"
         | BufferReadError(:? IOException as err) -> return badRequest <| fmtFailure "reading request" err

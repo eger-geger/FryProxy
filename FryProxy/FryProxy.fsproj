@@ -50,6 +50,7 @@
         <Compile Include="IO\IConsumable.fs"/>
         <Compile Include="IO\ByteBuffer.fs"/>
         <Compile Include="IO\ReadBuffer.fs"/>
+        <Compile Include="Extension\PipeReader.fs" />
         <Compile Include="IO\BufferSpan.fs"/>
         <Compile Include="IO\BufferedParser\Types.fs"/>
         <Compile Include="IO\BufferedParser\LazyIter.fs"/>

@@ -1,6 +1,7 @@
 ﻿namespace FryProxy.IO.BufferedParser
 
 open System
+open System.IO.Pipelines
 open System.Threading.Tasks
 open FryProxy.IO
 
@@ -15,16 +16,13 @@ module ParseError =
         | _ -> ValueNone
 
 [<Struct>]
-type ActiveState = { Offset: uint16 }
-
-[<Struct>]
 type ParseState =
-    | Running of Active: ActiveState
+    | Running of Offset: uint32
     | Yielded of Paused: IConsumable
 
 type 'a ParseResult = (struct (ParseState * 'a)) ValueTask
-type 'a Parser = (struct (ReadBuffer * ParseState)) -> 'a ParseResult
-type 'a StrictParser = (struct (ReadBuffer * ActiveState)) -> 'a ParseResult
+type 'a Parser = (struct (PipeReader * ParseState)) -> 'a ParseResult
+type 'a StrictParser = (struct (PipeReader * uint32)) -> 'a ParseResult
 
 module ParseResult =
 

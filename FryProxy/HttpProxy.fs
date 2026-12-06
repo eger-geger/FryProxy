@@ -153,7 +153,7 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
             let sealedHandler = handler.Seal(reverseHandler)
 
             try
-                let! _ = Parser.run clientBuff Http2.Parse.connectionPreface
+                let! _ = Parser.run clientBuff.Reader FryProxy.Http2.Parse.connectionPreface
                 do! Http2Handler.executePipelineIO sealedHandler clientBuff
             finally
                 do serverCnx.Close()
@@ -168,7 +168,7 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
             let! verOpt =
                 task {
                     try
-                        return! Parser.run clientBuff Http2.Parse.httpVersion
+                        return! Parser.run clientBuff.Reader FryProxy.Http2.Parse.httpVersion
                     with
                     | BufferReadError(:? IOException) -> return struct (0uy, 0uy)
                     | :? ParseError -> return struct (0uy, 0uy)

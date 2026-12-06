@@ -94,7 +94,7 @@ type ParsersTests() =
     [<Test>]
     member _.testUnit() =
         task {
-            let! one = (Parser.unit 1) |> Parser.run (bufferedStream ())
+            let! one = (Parser.unit 1) |> Parser.run (bufferedStream ()).Reader
 
             one |> should equal 1
         }
@@ -104,15 +104,16 @@ type ParsersTests() =
         let buff = bufferedStream ()
 
         task {
-            let! firstLine = Parser.run buff Parse.utf8Line
-            let! secondLine = Parser.run buff Parse.utf8Line
-            let! thirdLine = Parser.run buff Parse.utf8Line
+            let! firstLine = Parser.run buff.Reader Parse.utf8Line
+            let! secondLine = Parser.run buff.Reader Parse.utf8Line
+            let! thirdLine = Parser.run buff.Reader Parse.utf8Line
+            let! blankLine = Parser.run buff.Reader Parse.utf8Line
 
             firstLine |> should equal (lines.Head + "\n")
             secondLine |> should equal (lines[1] + "\n")
             thirdLine |> should equal (lines[2] + "\n")
 
-            buff.PendingSize |> should equal (lines[3].Length + 1)
+            blankLine |> should equal (lines[3] + "\n")
         }
 
     [<Test>]
@@ -120,8 +121,8 @@ type ParsersTests() =
         let buff = bufferedStream ()
 
         task {
-            let! sentences = Parser.run buff (Parser.eager sentenceParser)
-            let! blankLine = Parser.run buff Parse.utf8Line
+            let! sentences = Parser.run buff.Reader (Parser.eager sentenceParser)
+            let! blankLine = Parser.run buff.Reader Parse.utf8Line
 
             sentences |> should equal (lines[..2] |> List.map addNewLine)
             blankLine |> should equal (lines[3] + "\n")
@@ -130,7 +131,7 @@ type ParsersTests() =
     [<Test>]
     member _.testMap() =
         task {
-            let! wc = parseWordCount |> Parser.run (bufferedStream ())
+            let! wc = parseWordCount |> Parser.run (bufferedStream ()).Reader
             wc |> should equal (lines[0] |> wordCount)
         }
 
@@ -141,7 +142,7 @@ type ParsersTests() =
 
         Parser.failed "Fail"
         |> Parser.map ((+) 1)
-        |> Parser.run rb
+        |> Parser.run rb.Reader
         |> shouldThrowAsync<ParseError>.From
 
     [<Test>]
@@ -149,7 +150,7 @@ type ParsersTests() =
         task {
             let buff = bufferedStream ()
 
-            let! stream = Parser.unfold (takeHeadN 2) |> Parser.run buff
+            let! stream = Parser.unfold (takeHeadN 2) |> Parser.run buff.Reader
             let! results = stream.ToList(ct)
 
             results |> should equal
@@ -164,7 +165,7 @@ type ParsersTests() =
             let! stream =
                 Parser.unfold (takeHeadN 2)
                 |> Parser.map _.Map(fun struct (s, r) -> $"%d{s}:%s{r.Trim()}")
-                |> Parser.run buff
+                |> Parser.run buff.Reader
 
             let! results = stream.ToList(ct)
 

@@ -2,6 +2,7 @@
 
 open System
 open System.IO
+open System.IO.Pipelines
 open System.Threading.Tasks
 open Microsoft.FSharp.Core
 
@@ -12,9 +13,13 @@ exception BufferReadError of err: Exception
 /// Allows reading stream in packets and exploring them along the way.
 type ReadBuffer(mem: Memory<byte>, src: Stream) =
     let mutable pendingRange = struct (0, 0)
+    let pipeReader = lazy PipeReader.Create(src, StreamPipeReaderOptions(leaveOpen = true))
 
     /// The stream being read
     member val Stream = src
+
+    /// Persistent pipe reader for parser operations on this stream.
+    member _.Reader = pipeReader.Value
 
     /// Create another buffered reader using the same memory buffer.
     member _.Share s = ReadBuffer(mem, s)

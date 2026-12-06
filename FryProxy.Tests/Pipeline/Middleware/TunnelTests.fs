@@ -5,7 +5,10 @@ open System.IO
 open System.Net
 open System.Net.Http
 open System.Threading.Tasks
+open FryProxy
 open FryProxy.Http
+open FryProxy.IO
+open FryProxy.IO.BufferedParser
 open FryProxy.Pipeline
 
 open FsUnit
@@ -55,4 +58,17 @@ let ``responds with error when connection fails`` (err: exn, status: HttpStatusC
 
         ctx.Host |> should be Null
         resp |> should equal (Response.emptyConnectionClose status)
+    }
+
+[<Test>]
+let ``opaque tunnel forwards input already read by parser`` () =
+    task {
+        use stream = new MemoryStream([| 1uy; 2uy; 3uy |], false)
+        let rb = ReadBuffer(Memory(Array.zeroCreate 16), stream)
+        let! first = Parser.pickByte |> Parser.run rb.Reader
+        first |> should equal 1uy
+
+        use destination = new MemoryStream()
+        do! OpaqueTunnel.copy rb destination
+        destination.ToArray() |> should equal [| 2uy; 3uy |]
     }

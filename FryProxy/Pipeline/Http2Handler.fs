@@ -132,7 +132,7 @@ let private executePipelineCore
             (transitionConnectionState closedStreams)
             |> tryParseConnectionFrame
             |> Parser.unfold
-            |> Parser.run clientBuffer
+            |> Parser.run clientBuffer.Reader
 
         let frameEnum = frameSeq.GetAsyncEnumerator(connectionCts.Token)
 

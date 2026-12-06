@@ -532,6 +532,39 @@ let httpVersionSuccessCases =
         TestCaseData("PATCH /resource HTTP/1.1\r\n"B).Returns(struct (1uy, 1uy)).SetName("HTTP/1.1 PATCH")
     }
 
+[<Test>]
+let testConnectionPrefaceConsumesOnlyTheMatchingPreface () =
+    task {
+        let input = Array.append "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"B [| 0x2Auy |]
+        use stream = new MemoryStream(input, false)
+        let parser =
+            bufferedParser {
+                let! matches = Parse.connectionPreface
+                let! nextByte = Parser.pickByte
+                return struct (matches, nextByte)
+            }
+
+        let! result = Parser.runS parser stream
+        result |> should equal (struct (true, 0x2Auy))
+    }
+
+[<Test>]
+let testConnectionPrefaceDoesNotConsumeNonmatchingInput () =
+    task {
+        let input = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"B
+        use stream = new MemoryStream(input, false)
+        let remaining = Memory(Array.zeroCreate input.Length)
+        let parser =
+            bufferedParser {
+                let! matches = Parse.connectionPreface
+                let! bytes = Parser.pickBuffer remaining
+                return struct (matches, bytes.ToArray())
+            }
+
+        let! result = Parser.runS parser stream
+        result |> should equal (struct (false, input))
+    }
+
 [<TestCaseSource(nameof httpVersionSuccessCases)>]
 let testPeekHttpVersion (bytes: byte[]) =
     task {
@@ -545,10 +578,10 @@ let testPeekHttpVersionDoesNotConsumeBytes () =
         let input = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"B
         use stream = new MemoryStream(input, false)
         let rb = FryProxy.IO.ReadBuffer(Memory(Array.zeroCreate 1024), stream)
-        let! ver = Parser.run rb Parse.httpVersion
+        let! ver = Parser.run rb.Reader Parse.httpVersion
         ver |> should equal (struct (1uy, 1uy))
 
-        let! req = Parser.run rb FryProxy.Http.Parse.request
+        let! req = Parser.run rb.Reader FryProxy.Http.Parse.request
         req.Header.StartLine.Method.Method |> should equal "GET"
     }
 

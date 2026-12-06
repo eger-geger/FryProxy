@@ -2,6 +2,7 @@
 
 open System
 open System.Collections.Generic
+open System.IO.Pipelines
 open System.Threading
 open System.Threading.Tasks
 open FryProxy.Extension
@@ -9,7 +10,7 @@ open FryProxy.IO
 
 type LazySeqGen<'S, 'R> = 'S voption -> struct ('S * 'R) voption Parser
 
-type LazyIter<'S, 'R>(gen: LazySeqGen<'S, 'R>, rb: ReadBuffer, init: ParseState) =
+type LazyIter<'S, 'R>(gen: LazySeqGen<'S, 'R>, reader: PipeReader, init: ParseState) =
 
     let completed = TaskCompletionSource()
     let mutable parserState = init
@@ -19,7 +20,7 @@ type LazyIter<'S, 'R>(gen: LazySeqGen<'S, 'R>, rb: ReadBuffer, init: ParseState)
     let next () =
         task {
             try
-                match! gen generatorState (rb, parserState) with
+                match! gen generatorState (reader, parserState) with
                 | ps, ValueSome(s, r) ->
                     current <- struct (s, r)
                     parserState <- ps

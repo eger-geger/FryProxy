@@ -33,6 +33,7 @@
         <Compile Include="Extension\OperatorsTests.fs" />
         <Compile Include="Extension\OptionTests.fs"/>
         <Compile Include="Extension\ListTests.fs" />
+        <Compile Include="Extension\PipeReaderTests.fs" />
         <Compile Include="Lib\RangeListTests.fs" />
         <Compile Include="IO\Echo.fs" />
         <Compile Include="IO\ReadBufferTests.fs"/>

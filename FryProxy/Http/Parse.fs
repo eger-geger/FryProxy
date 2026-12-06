@@ -2,13 +2,14 @@
 module FryProxy.Http.Parse
 
 open System
-open FryProxy.IO
+open System.Text
 open FryProxy.Extension
 open FryProxy.IO.BufferedParser
 open Microsoft.FSharp.Core
 
 /// Parser of UTF8 encoded line terminated with a line break (included).
-let utf8Line = Parser.decoder ByteBuffer.tryTakeUTF8Line
+let utf8Line = Parser.decodeThrough '\n'B (fun bytes -> Encoding.UTF8.GetString(&bytes))
+
 
 /// Consume a decoded value.
 let decodeLine decode =

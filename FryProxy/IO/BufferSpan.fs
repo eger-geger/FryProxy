@@ -1,14 +1,18 @@
 ﻿namespace FryProxy.IO
 
 open System
+open System.IO
+open System.IO.Pipelines
 open System.Threading
 open System.Threading.Tasks
+open FryProxy.Extension
 
 /// Continuous bytes sequence of fixed length backed by buffer.
 type BufferSpan
-    (rb: ReadBuffer, size: uint64, start: int, length: uint64, completion: TaskCompletionSource, started: ref<bool>) =
+    (reader: PipeReader, size: uint64, start: int, length: uint64, completion: TaskCompletionSource, started: ref<bool>)
+    =
 
-    new(rb: ReadBuffer, size: uint64) = BufferSpan(rb, size, 0, size, TaskCompletionSource(), ref false)
+    new(reader: PipeReader, size: uint64) = BufferSpan(reader, size, 0, size, TaskCompletionSource(), ref false)
 
     /// Indicates task completing upon consumption.
     member _.Consumed() = completion.Task
@@ -17,7 +21,7 @@ type BufferSpan
         member _.Size = length
 
         member _.Slice(start: int, length: uint64) =
-            BufferSpan(rb, size, start, length, completion, started)
+            BufferSpan(reader, size, start, length, completion, started)
 
         member this.WriteAsync stream =
             if Interlocked.Exchange(started, true) then
@@ -25,17 +29,21 @@ type BufferSpan
             else
                 let copyTask =
                     task {
-                        let! prefix = ReadBuffer.discard rb (uint64 start)
+                        let! prefix = reader.DiscardAsync(uint64 start)
 
                         if prefix <> uint64 start then
-                            raise (System.IO.EndOfStreamException $"Discarded {prefix} bytes of {start} before EOF.")
+                            raise (EndOfStreamException $"Discarded {prefix} bytes of {start} before EOF.")
 
-                        let! main = ReadBuffer.copyToStream rb length stream
+                        let! copied = reader.CopyToAsync(length, stream)
 
-                        if main <> length then
-                            raise (System.IO.EndOfStreamException $"Copied {main} bytes of {length} before EOF.")
+                        if copied <> length then
+                            raise (EndOfStreamException $"Copied {copied} bytes of {length} before EOF.")
 
-                        let! _ = ReadBuffer.discard rb (size - main - prefix)
+                        let suffixSize = size - copied - prefix
+                        let! suffix = reader.DiscardAsync suffixSize
+
+                        if suffix <> suffixSize then
+                            raise (EndOfStreamException $"Discarded {suffix} bytes of {suffixSize} before EOF.")
 
                         completion.SetResult()
                     }
