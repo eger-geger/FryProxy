@@ -46,6 +46,7 @@
         <Compile Include="Extension\Memory.fs"/>
         <Compile Include="Extension\List.fs"/>
         <Compile Include="Lib\RangeList.fs"/>
+        <Compile Include="Lib\DisposableStack.fs" />
         <Compile Include="IO\IByteBuffer.fs"/>
         <Compile Include="IO\IConsumable.fs"/>
         <Compile Include="IO\ByteBuffer.fs"/>
