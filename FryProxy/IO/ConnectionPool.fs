@@ -1,21 +1,26 @@
 ﻿namespace FryProxy.IO
 
-open Unchecked
 open System
 open System.Buffers
-open System.Collections.Concurrent
+open System.Collections.Generic
+open System.Diagnostics
 open System.IO
 open System.Net
 open System.Net.Sockets
 
 open System.Threading
 open System.Threading.Tasks
-open FryProxy.Extension
 open Microsoft.FSharp.Core
+
+open FryProxy.Lib
+open FryProxy.Extension
 
 /// Potentially reusable buffered connection, disposing which does not necessary equivalent to closing.
 type IConnection =
     inherit IDisposable
+
+    /// Identity of the underlying physical connection.
+    abstract member Id: Guid
 
     /// Read buffer wrapping a connection stream.
     abstract member Buffer: ReadBuffer
@@ -28,6 +33,7 @@ module Connection =
     /// Backed by null stream and zero-length buffer.
     let Empty =
         { new IConnection with
+            member _.Id = Guid.Empty
             member _.Buffer = ReadBuffer(Memory.Empty, Stream.Null)
             member _.Close() = ()
             member _.Dispose() = () }
@@ -35,13 +41,14 @@ module Connection =
 
 
 /// Gives temporary exclusive ownership over the pooled connection.
-type internal ScopedConnection(name: string, rb: ReadBuffer, clear: bool -> unit) =
+type internal ScopedConnection(id: Guid, rb: ReadBuffer, clear: bool -> unit) =
     let mutable closed = false
     let mutable disposed = false
 
-    override _.ToString() = $"scoped({name})"
+    override _.ToString() = $"scoped({id})"
 
     interface IConnection with
+        member _.Id = id
         member _.Buffer = rb
 
         member _.Close() =
@@ -55,13 +62,13 @@ type internal ScopedConnection(name: string, rb: ReadBuffer, clear: bool -> unit
                 clear closed
 
 type internal PooledConnection(ownedMem: byte IMemoryOwner, socket: Socket, stream: Stream) =
-    let name = $"{socket.LocalEndPoint}->{socket.RemoteEndPoint}"
+    let id = Guid.NewGuid()
     let rb = lazy ReadBuffer(ownedMem.Memory, stream)
-    let mutable idleFrom = DateTime.UtcNow.Ticks
+    let mutable idleSince = Stopwatch.GetTimestamp()
 
     let clearLease (conn: PooledConnection) close =
-        if Interlocked.Exchange(&idleFrom, DateTime.UtcNow.Ticks) = 0 && close then
-            conn.Close()
+        if Interlocked.Exchange(&idleSince, Stopwatch.GetTimestamp()) = 0 && close then
+            do conn.Close()
 
     /// Determine whether internal read buffer is empty.
     member _.IsBufferEmpty = not rb.IsValueCreated || rb.Value.PendingSize = 0
@@ -73,14 +80,14 @@ type internal PooledConnection(ownedMem: byte IMemoryOwner, socket: Socket, stre
     /// Determines whether connection is ready to be used.
     member this.IsReady =
         try
-            this.IsSocketReady && not this.IsBufferEmpty
+            this.IsSocketReady && this.IsBufferEmpty
         with _ ->
             false
 
     /// For how long connection remained idle.
     member _.IdleDuration =
-        if idleFrom <> 0 then
-            DateTime.UtcNow - DateTime(idleFrom, DateTimeKind.Utc)
+        if idleSince <> 0 then
+            Stopwatch.GetElapsedTime(idleSince)
         else
             TimeSpan.Zero
 
@@ -97,125 +104,174 @@ type internal PooledConnection(ownedMem: byte IMemoryOwner, socket: Socket, stre
             with _ ->
                 ()
 
-        if Interlocked.Exchange(&idleFrom, 0) = 0 then
+        if Interlocked.Exchange(&idleSince, 0) = 0 then
             invalidOp $"{this} lease already taken"
         else
-            new ScopedConnection(name, rb.Value, cleanup)
+            new ScopedConnection(id, rb.Value, cleanup)
 
     /// Close underlying socket and release other connection resources.
     member this.Close() =
-        do Exception.Ignore stream.Dispose
-        do Exception.Ignore socket.Dispose
-        do Exception.Ignore ownedMem.Dispose
+        use stack = DisposableStack.Empty(raiseOnDispose = false)
+
+        do ignore <| stack.Add stream
+        do ignore <| stack.Add socket
+        do ignore <| stack.Add ownedMem
 
     override _.ToString() =
         let status =
-            if idleFrom = 0 then
+            if idleSince = 0 then
                 "active"
             else
-                $"passive[{DateTime(idleFrom, DateTimeKind.Utc)}]"
+                $"passive[{Stopwatch.GetElapsedTime(idleSince)}]"
 
-        $"{status}({name})"
+        $"{status}({id})"
 
-[<Struct>]
-type internal PoolQueue =
-    { Timer: Timer
-      Queue: PooledConnection ConcurrentQueue }
+type internal PoolState(endpoint: EndPoint, handler: TimerCallback) as this =
+    let id = Guid.NewGuid()
+    let queue = Queue<PooledConnection>()
+    let timer = new Timer(handler, this, Timeout.Infinite, Timeout.Infinite)
 
-    static member New(conn, state, handler) =
-        { Queue = ConcurrentQueue([ conn ])
-          Timer = new Timer(handler, state, Timeout.Infinite, Timeout.Infinite) }
+    member _.Id = id
+    member _.Endpoint = endpoint
+    member _.Queue = queue
+    member _.Timer = timer
 
-// Initializes a fresh pooled connection.
+    /// Updates the timer for the next expiration check.
+    member _.Reschedule(timeout: TimeSpan) =
+        let maxIdleTime =
+            queue |> Seq.fold (fun acc conn -> max acc conn.IdleDuration) TimeSpan.Zero
+
+        let delay = max (timeout - maxIdleTime) TimeSpan.Zero
+
+        do ignore <| timer.Change(delay, Timeout.InfiniteTimeSpan)
+
+// Initialises a fresh pooled connection.
 type ConnectionInit = NetworkStream -> Stream ValueTask
 
 /// Pool of outgoing TCP connections paired with a read buffer. Releases passive connection after a timeout.
 type ConnectionPool(bufferSize: int, timeout: TimeSpan) =
     static let defaultInit: ConnectionInit = id >> ValueTask.FromResult<Stream>
+    let gate = obj ()
+    let disabled = timeout = TimeSpan.Zero
     let stopping = new CancellationTokenSource()
-    let connections = ConcurrentDictionary<EndPoint, PoolQueue>()
+    let connections = Dictionary<EndPoint, PoolState>()
 
     let connect (init: ConnectionInit) (ip: EndPoint) =
         task {
-            let memLease = MemoryPool.Shared.Rent(bufferSize)
+            let stack = DisposableStack.Empty(raiseOnDispose = false)
+            let memLease = stack.Add(MemoryPool.Shared.Rent(bufferSize))
 
             try
-                let socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
-                socket.ReceiveBufferSize <- bufferSize
+                let connectedSocket = stack.Add(new Socket(SocketType.Stream, ProtocolType.Tcp))
 
-                do! socket.ConnectAsync(ip, stopping.Token)
-                let! initialized = init (new NetworkStream(socket, true))
+                connectedSocket.ReceiveBufferSize <- bufferSize
+                do! connectedSocket.ConnectAsync(ip, stopping.Token)
 
-                return PooledConnection(memLease, socket, initialized)
+                let networkStream = stack.Add(new NetworkStream(connectedSocket, true))
+                let! initialized = init networkStream
+
+                return PooledConnection(memLease, connectedSocket, initialized)
             with ex ->
-                memLease.Dispose()
+                stack.Dispose()
                 return ex.Rethrow()
         }
 
-    let clear { Queue = q; Timer = t } =
-        Exception.Ignore t.Dispose
-        q |> Seq.iter _.Close()
-
-    let reschedule { Queue = q; Timer = t } =
-        let mutable next = defaultof<_>
-
-        let delay =
-            if q.TryPeek(&next) then
-                timeout - next.IdleDuration
-            else
-                timeout
-
-        t.Change(max delay TimeSpan.Zero, Timeout.InfiniteTimeSpan) |> ignore
-
+    /// Closes expired connections within the scheduled pool.
+    /// Reschedules the next expiration check or removes the pool when it's empty.
     let expire (state: obj) =
-        let ep = state :?> EndPoint
-        let mutable pool = defaultof<_>
-        let mutable conn = defaultof<_>
+        use stack = DisposableStack.Empty(raiseOnDispose = false)
+        let scheduled = state :?> PoolState
 
-        if connections.TryGetValue(ep, &pool) && pool <> defaultof<_> then
-            if pool.Queue.TryDequeue(&conn) then
-                do conn.Close()
+        let drainExpired enqueue =
+            for _ in 1 .. scheduled.Queue.Count do
+                let conn = scheduled.Queue.Dequeue()
 
-            if pool.Queue.IsEmpty && connections.TryRemove(ep, &pool) then
-                do clear pool
+                if conn.IdleDuration >= timeout then
+                    do stack.Add conn.Close
+                else
+                    do enqueue conn
+
+        lock gate (fun () ->
+            let mutable pool = Unchecked.defaultof<_>
+
+            if not <| connections.TryGetValue(scheduled.Endpoint, &pool) then
+                do drainExpired (fun conn -> stack.Add conn.Close)
+                do ignore <| stack.Add scheduled.Timer
+            elif pool.Id <> scheduled.Id then
+                do drainExpired pool.Queue.Enqueue
+                do ignore <| stack.Add scheduled.Timer
+                do pool.Reschedule(timeout)
             else
-                do reschedule pool
+                do drainExpired pool.Queue.Enqueue
 
+                if pool.Queue.Count = 0 then
+                    do ignore <| connections.Remove(pool.Endpoint)
+                    do ignore <| stack.Add pool.Timer
+                else
+                    do pool.Reschedule(timeout))
+
+    /// Enqueues ready connection back into the pool.
     let enqueue key (conn: PooledConnection) closed =
         if closed then
             do ()
-        else if not conn.IsReady then
-            do conn.Close()
-        else if stopping.IsCancellationRequested || timeout = TimeSpan.Zero then
+        else if disabled || not conn.IsReady then
             do conn.Close()
         else
-            let inline add _ = PoolQueue.New(conn, key, expire)
-            let inline upd _ pool = let _ = pool.Queue.Enqueue conn in pool
-            do connections.AddOrUpdate(key, add, upd) |> reschedule
+            let close =
+                lock gate (fun () ->
+                    if stopping.IsCancellationRequested then
+                        conn.Close
+                    else
+                        let mutable pool = Unchecked.defaultof<_>
 
-    let dequeue key =
-        let mutable pool = defaultof<_>
-        let mutable conn = defaultof<_>
+                        if not (connections.TryGetValue(key, &pool)) then
+                            pool <- PoolState(key, expire)
+                            connections.Add(key, pool)
 
-        let rec dequeueCnx (pq: PoolQueue) =
-            if not (pq.Queue.TryDequeue(&conn)) then
-                ValueNone
-            elif conn.IsReady then
-                ValueSome(conn.Lease(enqueue key conn))
-            else
-                dequeueCnx pq
+                        do pool.Queue.Enqueue conn
+                        do pool.Reschedule(timeout)
+                        ignore)
 
-        if timeout > TimeSpan.Zero && connections.TryGetValue(key, &pool) then
-            do reschedule pool
-            dequeueCnx pool
-        else
-            ValueNone
+            do close ()
+
+    /// Attempts to lease ready connection from the pool.
+    let rec dequeue key =
+        let cnx =
+            lock gate (fun () ->
+                let mutable pool = Unchecked.defaultof<_>
+                let mutable conn = Unchecked.defaultof<_>
+
+                if stopping.IsCancellationRequested || disabled then
+                    ValueNone
+                elif connections.TryGetValue(key, &pool) && pool.Queue.TryDequeue(&conn) then
+                    do pool.Reschedule(timeout)
+                    ValueSome conn
+                else
+                    ValueNone)
+
+        match cnx with
+        | ValueNone -> ValueNone
+        | ValueSome conn when not conn.IsReady ->
+            do conn.Close()
+            dequeue key
+        | ValueSome conn -> ValueSome(conn.Lease(enqueue key conn))
 
     let establish init ep =
         task {
             let! conn = connect init ep
             return conn.Lease(enqueue ep conn) :> IConnection
         }
+
+    let clearConnections (stack: DisposableStack) =
+        let mutable cnx = Unchecked.defaultof<_>
+
+        for pool in connections.Values do
+            while pool.Queue.TryDequeue(&cnx) do
+                do stack.Add cnx.Close
+
+            do ignore <| stack.Add pool.Timer
+
+        connections.Clear()
 
     new(bufferSize) = new ConnectionPool(bufferSize, TimeSpan.FromSeconds(30L))
 
@@ -224,26 +280,23 @@ type ConnectionPool(bufferSize: int, timeout: TimeSpan) =
     member pool.ConnectAsync(ep: EndPoint) : IConnection ValueTask = pool.ConnectAsync(ep, defaultInit)
 
     member _.ConnectAsync(ep: EndPoint, init: ConnectionInit) : IConnection ValueTask =
-        let pooled = lazy dequeue ep
+        let isStopped = lock gate (fun () -> stopping.IsCancellationRequested)
 
-        if stopping.IsCancellationRequested then
+        if isStopped then
             ValueTask.FromCanceled<_>(stopping.Token)
-        else if pooled.Value.IsSome then
-            ValueTask.FromResult(pooled.Force().Value)
         else
-            ValueTask.FromTask(establish init ep)
-
+            match dequeue ep with
+            | ValueSome cnx -> ValueTask.FromResult(cnx)
+            | ValueNone -> ValueTask.FromTask(establish init ep)
 
     /// Release all passive connections and stop producing new one.
     member _.Stop() =
-        stopping.Cancel()
+        // execute disposal outside of gate on exit without raising
+        use cleanup = DisposableStack.Empty(raiseOnDispose = false)
 
-        for pq in connections.Values do
-            Exception.Ignore pq.Timer.Dispose
-            pq.Queue |> Seq.iter (_.Close >> Exception.Ignore)
-            do pq.Queue.Clear()
-
-        do connections.Clear()
+        lock gate (fun () ->
+            do clearConnections cleanup
+            do stopping.Cancel())
 
 
     interface IDisposable with

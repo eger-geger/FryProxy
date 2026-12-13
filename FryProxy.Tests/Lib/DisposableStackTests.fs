@@ -99,3 +99,25 @@ let ``Empty returns a usable empty stack`` () =
     stack.Dispose()
 
     disposed |> should equal [ 1 ]
+
+[<Test>]
+let ``raises an aggregate exception for multiple cleanup failures by default`` () =
+    let stack = DisposableStack.Empty()
+    stack.Add(fun () -> invalidOp "first")
+    stack.Add(fun () -> invalidOp "second")
+
+    let error = Assert.Throws<AggregateException>(fun () -> stack.Dispose())
+
+    error.InnerExceptions.Count |> should equal 2
+
+[<Test>]
+let ``can suppress cleanup failures and continue disposing`` () =
+    let disposed = ResizeArray<int>()
+    let stack = DisposableStack.Empty(raiseOnDispose = false)
+    stack.Add(fun () -> disposed.Add 1; invalidOp "first")
+    stack.Add(fun () -> disposed.Add 2)
+    stack.Add(fun () -> disposed.Add 3; invalidOp "third")
+
+    stack.Dispose()
+
+    disposed |> should equal [ 3; 2; 1 ]

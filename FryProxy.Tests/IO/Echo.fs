@@ -14,7 +14,7 @@ open FsCheck.NUnit
 
 
 let writeSize (stream: Stream) size =
-    stream.WriteAsync([| byte(size >>> 8); byte(size) |], 0, 2)
+    stream.WriteAsync([| byte (size >>> 8); byte (size) |], 0, 2)
 
 let readSize (stream: Stream) =
     task {
@@ -67,22 +67,22 @@ type Server(bufferSize) =
             do Interlocked.Decrement(&connCount) |> ignore
         }
 
-    do listener.Start()
-
-    do
-        ignore
-        <| task {
+    let serve () =
+        task {
             while listener.Server.IsBound && not shutdownTokenSource.IsCancellationRequested do
                 let! client = listener.AcceptTcpClientAsync(shutdownTokenSource.Token)
                 do echo client |> ignore
         }
 
+    do listener.Start()
+    do ignore <| serve ()
+
     new() = new Server(0x1000)
 
     member _.Endpoint: IPEndPoint = downcast listener.LocalEndpoint
 
-    member _.ConnectionCount = connCount
-
+    member _.ConnectionCount() = connCount
+    
     member _.WaitConnectionClose(timeout: TimeSpan) =
         let snapshot = connCount
 
@@ -96,7 +96,7 @@ type Server(bufferSize) =
                 do Console.Error.WriteLine($"no connection has been closed in {timeout}")
 
         { new IDisposable with
-            override _.Dispose() = waitLoop() }
+            override _.Dispose() = waitLoop () }
 
 
     member _.Stop() =
@@ -129,12 +129,12 @@ module EchoTests =
 
     [<Property>]
     let sequenceCanBeBoundByAccumulatedSum (l: uint) =
-        let chunks = Seq.initInfinite((*) 5) |> Seq.tail |> boundBySum l |> Seq.toList
+        let chunks = Seq.initInfinite ((*) 5) |> Seq.tail |> boundBySum l |> Seq.toList
 
         let isBound =
             chunks
             |> List.sum
-            |> (=)(int l)
+            |> (=) (int l)
             |> Prop.label "values are bound by cumulative sum"
 
         let isGrowing =
@@ -143,12 +143,12 @@ module EchoTests =
                 |> List.rev
                 |> List.tail
                 |> List.pairwise
-                |> List.forall(fun (prev, next) -> prev > next)
+                |> List.forall (fun (prev, next) -> prev > next)
                 |> Prop.label "values are growing"
 
         isBound .&. (chunks.Length > 2 ==> isGrowing)
-        |> Prop.trivial(l = 0u)
-        |> Prop.collect(int l |> bucket 10)
+        |> Prop.trivial (l = 0u)
+        |> Prop.collect (int l |> bucket 10)
 
 
     [<Property>]
@@ -161,16 +161,16 @@ module EchoTests =
             let! n' = readSize stream
             return n' = int n
         }
-        |> Prop.collect(int n |> bucket 10)
-        |> Prop.trivial(n = 0u)
+        |> Prop.collect (int n |> bucket 10)
+        |> Prop.trivial (n = 0u)
 
     [<Property>]
     let echoOriginalMessageBackInChunks (arr: byte NonEmptyArray) =
         let msg = arr.Get
 
         let chunks =
-            Seq.initInfinite(fun i -> 1 + i * i)
-            |> boundBySum(uint msg.Length)
+            Seq.initInfinite (fun i -> 1 + i * i)
+            |> boundBySum (uint msg.Length)
             |> Seq.scan (fun (off, s) s' -> (off + s, s')) (0, 0)
             |> Seq.tail
             |> Seq.toList
@@ -199,4 +199,4 @@ module EchoTests =
                 && (msg = respBuff.Slice(0, msg.Length).ToArray())
                 && (Seq.forall2 (=) echoChunks (chunks |> List.map snd))
         }
-        |> Prop.collect(bucket 10 msg.Length)
+        |> Prop.collect (bucket 10 msg.Length)
