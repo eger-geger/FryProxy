@@ -28,9 +28,9 @@ let inline failureResponse code message =
 
 /// Prompt before sending the request body and send it only after receiving the confirmation ("Continue").
 /// Also, convert IO and parsing errors to failures with a status code.
-let writeRequestPrompt (clientBuffer: ReadBuffer) (req: RequestMessage) (serverBuffer: ReadBuffer) =
+let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: IConnection) =
     task {
-        use serverWriter = Message.writer serverBuffer.Stream
+        use serverWriter = Message.writer server.Stream
 
         let promptServer () =
             task {
@@ -42,7 +42,7 @@ let writeRequestPrompt (clientBuffer: ReadBuffer) (req: RequestMessage) (serverB
                 | :? IOException as err -> do serviceUnavailable <| fmtFailure "sending request header" err
 
                 try
-                    let! line = Parse.continueLine |> Parser.run serverBuffer.Reader
+                    let! line = Parse.continueLine |> Parser.run server.Reader
                     return ValueSome line
                 with
                 | :? ParseError -> return ValueNone
@@ -53,7 +53,7 @@ let writeRequestPrompt (clientBuffer: ReadBuffer) (req: RequestMessage) (serverB
 
         let transferBody (line: StatusLine) =
             task {
-                use clientWriter = Message.writer clientBuffer.Stream
+                use clientWriter = Message.writer client.Stream
                 do! clientWriter.WriteLineAsync(StartLine.encode line)
                 do! clientWriter.WriteLineAsync()
                 do! clientWriter.FlushAsync()
@@ -74,10 +74,10 @@ let writeRequestPrompt (clientBuffer: ReadBuffer) (req: RequestMessage) (serverB
     }
 
 /// Write request message to buffered stream and convert IO errors to failures with a status code.
-let writeRequestPlain (req: RequestMessage) (serverBuff: ReadBuffer) =
+let writeRequestPlain (req: RequestMessage) (server: IConnection) =
     task {
         try
-            do! Message.write req serverBuff.Stream
+            do! Message.write req server.Stream
         with
         | ParseError err -> return badRequest $"Malformed request body: {err}"
         | BufferReadError(:? ReadTimeoutException) -> return requestTimeout "reading request body"
@@ -87,18 +87,19 @@ let writeRequestPlain (req: RequestMessage) (serverBuff: ReadBuffer) =
     }
 
 /// Choose how to write a request depending on "Expect" header field value.
-let writeRequestResolvingExpectation (clientBuffer: ReadBuffer) (req: RequestMessage) (serverBuffer: ReadBuffer) =
+let writeRequestResolvingExpectation (client: IConnection) (req: RequestMessage) (server: IConnection)
+    =
     match TryFind<Expect> req.Header.Fields with
-    | Some f when f.IsContinue -> writeRequestPrompt clientBuffer req serverBuffer
+    | Some f when f.IsContinue -> writeRequestPrompt client req server
     | Some f -> pipelineFailure HttpStatusCode.ExpectationFailed $"Unsupported 'Expect' values: {f.Expect}"
-    | None -> writeRequestPlain req serverBuffer
+    | None -> writeRequestPlain req server
 
 /// Parse response message from the buffer and convert IO and parsing errors to failures with a status code.
-let readResponse (buffer: ReadBuffer) =
+let readResponse (connection: IConnection) =
     ValueTask.FromTask
     <| task {
         try
-            return! Parse.response |> Parser.run buffer.Reader
+            return! Parse.response |> Parser.run connection.Reader
         with
         | BufferReadError(:? ReadTimeoutException) -> return gatewayTimeout "reading response"
         | BufferReadError(:? IOException as err) -> return badGateway <| fmtFailure "reading response" err
@@ -106,10 +107,10 @@ let readResponse (buffer: ReadBuffer) =
     }
 
 /// Parse request message from the buffer and convert IO and parsing errors to failures with a status code.
-let readRequest (buffer: ReadBuffer) =
+let readRequest (connection: IConnection) =
     task {
         try
-            return! Parse.request |> Parser.run buffer.Reader
+            return! Parse.request |> Parser.run connection.Reader
         with
         | BufferReadError(:? ReadTimeoutException) -> return requestTimeout "reading request"
         | BufferReadError(:? IOException as err) -> return badRequest <| fmtFailure "reading request" err
@@ -120,7 +121,7 @@ let readRequest (buffer: ReadBuffer) =
 /// <param name="connect"> Establishes buffered connection to request target. </param>
 /// <param name="writeRequest"> Writes a request message to the server buffered stream. </param>
 /// <returns> Response message. </returns>
-let reverseProxy (connect: Target -> ReadBuffer ValueTask) writeRequest =
+let reverseProxy (connect: Target -> IPooledConnection ValueTask) writeRequest =
     let tryConnect target =
         task {
             try
@@ -149,11 +150,11 @@ let reverseProxy (connect: Target -> ReadBuffer ValueTask) writeRequest =
 
 /// Read a request, run it through a pipeline to produce a response and write it back.
 /// Return response context produced by pipeline as a result.
-let executePipelineIO (pipeline: 'ctx RequestHandler) (clientBuffer: ReadBuffer) =
+let executePipelineIO (pipeline: 'ctx RequestHandler) (client: IConnection) =
     let respond () =
         task {
             try
-                let! request = readRequest clientBuffer
+                let! request = readRequest client
                 return! pipeline.Invoke request
             with
             | PipelineFailure(code, msg) -> return failureResponse code msg
@@ -166,7 +167,7 @@ let executePipelineIO (pipeline: 'ctx RequestHandler) (clientBuffer: ReadBuffer)
 
     task {
         let! response, ctx = respond ()
-        do! Message.write response clientBuffer.Stream
+        do! Message.write response client.Stream
         return ctx
     }
 
@@ -175,9 +176,13 @@ let executePipelineIO (pipeline: 'ctx RequestHandler) (clientBuffer: ReadBuffer)
 /// </summary>
 /// <param name="connect">used by reverse proxy to establish a connection to request target</param>
 /// <param name="chain">intermediate handlers</param>
-/// <param name="clientBuffer">buffered client stream</param>
+/// <param name="client">client transport connection</param>
 /// <returns>flag indicating whether client connection can remain open</returns>
-let proxyHttpMessage (connect: Target -> IConnection ValueTask) (chain: _ RequestHandlerChain) clientBuffer =
+let proxyHttpMessage
+    (connect: Target -> IPooledConnection ValueTask)
+    (chain: _ RequestHandlerChain)
+    (client: IConnection)
+    =
     task {
         let mutable serverConn = Connection.Empty
 
@@ -186,13 +191,13 @@ let proxyHttpMessage (connect: Target -> IConnection ValueTask) (chain: _ Reques
             <| task {
                 let! conn = connect target
                 do serverConn <- conn
-                return conn.Buffer
+                return conn
             }
 
         let reverseHandler =
             reverseProxy
             <| establishScopedConnection
-            <| writeRequestResolvingExpectation clientBuffer
+            <| writeRequestResolvingExpectation client
 
         let completeChain =
             Middleware.requestVersion
@@ -205,7 +210,7 @@ let proxyHttpMessage (connect: Target -> IConnection ValueTask) (chain: _ Reques
         let mutable keepUpstream = false
 
         try
-            let! ctx = executePipelineIO handler clientBuffer
+            let! ctx = executePipelineIO handler client
             keepUpstream <- ctx.KeepUpstreamConnection
             return ctx
         finally

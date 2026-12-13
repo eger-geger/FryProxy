@@ -2,6 +2,7 @@
 
 open System
 open System.IO
+open System.IO.Pipelines
 open System.Net.Security
 open System.Security.Cryptography.X509Certificates
 open System.Threading.Tasks
@@ -17,19 +18,19 @@ open Microsoft.FSharp.Core
 type 'T Tunnel = delegate of handler: 'T RequestHandlerChain * idleTimeout: TimeSpan -> Task
 
 /// Creates long-lived TCP connections to destination, performing initial setup on newly established ones.
-type TunnelConnectionFactory = delegate of (Stream -> Stream ValueTask) * Target -> IConnection ValueTask
+type TunnelConnectionFactory = delegate of (Stream -> Stream ValueTask) * Target -> IPooledConnection ValueTask
 
 /// Creates a tunnel for transmitting encrypted traffic between client and target.
-type 'T TunnelFactory = delegate of TunnelConnectionFactory * Target * client: ReadBuffer -> 'T Tunnel ValueTask
+type 'T TunnelFactory = delegate of TunnelConnectionFactory * Target * client: IConnection -> 'T Tunnel ValueTask
 
 /// Opaque tunnel blindly copies traffic between client and server in both directions without invoking handlers.
 module OpaqueTunnel =
 
     /// Copy buffered stream content until end of stream is reached.
-    let copy (src: ReadBuffer) (dst: Stream) =
+    let copy (src: PipeReader) (dst: Stream) =
         task {
             try
-                let! _ = src.Reader.CopyToAsync dst
+                let! _ = src.CopyToAsync dst
                 do ()
             with :? EndOfStreamException ->
                 do ()
@@ -37,24 +38,24 @@ module OpaqueTunnel =
 
     /// Blindly copy content between client and server in both directions until either some stream reached end
     /// or gets disconnected or client does not send anything for longer than timeout.
-    let transmit (client: ReadBuffer) (server: IConnection) (timeout: TimeSpan) : Task =
+    let transmit (inbound: IConnection) (outbound: IPooledConnection) (timeout: TimeSpan) : Task =
         task {
-            client.Stream.ReadTimeout <- int timeout.TotalMilliseconds
+            inbound.Stream.ReadTimeout <- int timeout.TotalMilliseconds
 
             try
-                let! _ = copy client server.Buffer.Stream
-                and! _ = copy server.Buffer client.Stream
+                let! _ = copy inbound.Reader outbound.Stream
+                and! _ = copy outbound.Reader inbound.Stream
                 ()
             finally
-                do server.Close()
+                do outbound.Close()
         }
 
-    /// Create an opaque tunnel between client and server from read buffers.
-    let establish (connector: TunnelConnectionFactory) target cb =
+    /// Create an opaque tunnel between client and server from connections.
+    let establish (connector: TunnelConnectionFactory) target inbound =
         ValueTask.FromTask
         <| task {
-            let! conn = connector.Invoke(ValueTask.FromResult<_>, target)
-            return Tunnel(fun _ -> transmit cb conn)
+            let! outbound = connector.Invoke(ValueTask.FromResult<_>, target)
+            return Tunnel(fun _ -> transmit inbound outbound)
         }
 
     /// Opaque tunnel factory.
@@ -67,16 +68,16 @@ module TransparentTunnel =
     /// it was explicitly closed via the corresponding header field or a client did not send anything for longer than timeout.
     let transmit
         (authOpt: SslServerAuthenticationOptions)
-        (clientBuff: ReadBuffer)
-        (connect: Target -> IConnection ValueTask)
+        (inbound: IConnection)
+        (connect: Target -> IPooledConnection ValueTask)
         (chain: _ RequestHandlerChain)
         (timeout: TimeSpan)
         : Task =
         task {
-            use sslClientStream = new SslStream(clientBuff.Stream, false)
+            use sslClientStream = new SslStream(inbound.Stream, false)
             do! sslClientStream.AuthenticateAsServerAsync(authOpt)
 
-            let clientBuff = clientBuff.Share sslClientStream
+            let clientBuff = ReadBuffer(sslClientStream)
 
             let servePersistentConn () =
                 task {
@@ -104,7 +105,7 @@ module TransparentTunnel =
         (serverOpt: SslServerAuthenticationOptions)
         (connector: TunnelConnectionFactory)
         (target: Target)
-        (clientBuff: ReadBuffer)
+        (inbound: IConnection)
         =
         let targetOpt =
             SslClientAuthenticationOptions(
@@ -128,7 +129,7 @@ module TransparentTunnel =
         <| task {
             use! conn = connect target // validate and pre-allocate connection
             do ignore conn
-            return Tunnel(transmit serverOpt clientBuff connect)
+            return Tunnel(transmit serverOpt inbound connect)
         }
 
     /// Create the transparent tunnel factory using provided authentication options.

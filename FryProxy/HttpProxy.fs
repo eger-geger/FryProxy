@@ -1,7 +1,6 @@
 ﻿namespace FryProxy
 
 open System
-open System.Buffers
 open System.IO
 open System.Net
 open System.Net.Sockets
@@ -89,12 +88,12 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
         let port = target.Port |> ValueOption.defaultValue tunnelPort
         tunnelPool.ConnectAsync(DnsEndPoint(target.Host, port), initPooledConn >> tunnelInit)
 
-    let establishTunnel clientBuff target =
+    let establishTunnel connection target =
         let tunnelPort =
             target.Port
             |> ValueOption.defaultWith (fun _ -> Failures.badRequest $"CONNECT {target} destination has not port")
 
-        tunnelFactory.Invoke(establishTunnelConnection tunnelPort, target, clientBuff)
+        tunnelFactory.Invoke(establishTunnelConnection tunnelPort, target, connection)
 
     let currentHop =
         lazy
@@ -142,8 +141,8 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
 
                             let upstreamReq = { req with Header.StartLine.Version = Protocol.Http11 }
 
-                            do! Message.write upstreamReq conn.Buffer.Stream
-                            let! resp, ctx = (Handlers.readResponse |> RequestHandler.withContext) conn.Buffer
+                            do! Message.write upstreamReq conn.Stream
+                            let! resp, ctx = (Handlers.readResponse |> RequestHandler.withContext) conn
                             return resp, ctx
                     })
 
@@ -186,11 +185,10 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
         socket.Timeouts <- settings.ClientTimeouts
 
         task {
-            use sharedMem = MemoryPool.Shared.Rent(settings.BufferSize)
             use networkStream = new NetworkStream(socket, true)
             use timeoutStream = new AsyncTimeoutDecorator(networkStream)
 
-            let clientBuff = ReadBuffer(sharedMem.Memory, timeoutStream)
+            let clientBuff = ReadBuffer(timeoutStream)
 
             while! serve clientBuff do
                 do! networkStream.WaitInputAsync settings.ClientIdleTimeout

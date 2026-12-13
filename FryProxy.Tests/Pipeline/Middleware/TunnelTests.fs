@@ -64,11 +64,11 @@ let ``responds with error when connection fails`` (err: exn, status: HttpStatusC
 let ``opaque tunnel forwards input already read by parser`` () =
     task {
         use stream = new MemoryStream([| 1uy; 2uy; 3uy |], false)
-        let rb = ReadBuffer(Memory(Array.zeroCreate 16), stream)
+        let rb = ReadBuffer(stream)
         let! first = Parser.pickByte |> Parser.run rb.Reader
         first |> should equal 1uy
 
         use destination = new MemoryStream()
-        do! OpaqueTunnel.copy rb destination
+        do! OpaqueTunnel.copy rb.Reader destination
         destination.ToArray() |> should equal [| 2uy; 3uy |]
     }

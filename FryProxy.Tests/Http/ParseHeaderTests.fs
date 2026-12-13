@@ -1,7 +1,6 @@
 module FryProxy.Tests.Http.ParseHeaderTests
 
 open System
-open System.Buffers
 open System.IO
 open System.Text
 open System.Net.Http
@@ -81,8 +80,7 @@ let testSucceeds (lines: seq<string>) =
 
     task {
         use stream = new MemoryStream(bytes)
-        use sharedMemory = MemoryPool<byte>.Shared.Rent(4096)
-        let buffer = ReadBuffer(sharedMemory.Memory, stream)
+        let buffer = ReadBuffer(stream)
 
         return! Parser.run buffer.Reader Parse.requestHeader
     }
@@ -101,7 +99,6 @@ let testFails (lines: seq<string>) =
     let bytes = String.Join(Tokens.CRLF, lines) |> Encoding.ASCII.GetBytes
 
     use stream = new MemoryStream(bytes)
-    use sharedMemory = MemoryPool<byte>.Shared.Rent(4096)
-    let buffer = ReadBuffer(sharedMemory.Memory, stream)
+    let buffer = ReadBuffer(stream)
 
     Parse.requestHeader |> Parser.run buffer.Reader |> shouldThrowAsync<ParseError>.From

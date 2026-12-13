@@ -27,9 +27,9 @@ let private payload: byte ReadOnlyMemory =
 let private connectAndPrime (pool: ConnectionPool) (server: Echo.Server) =
     task {
         let! connection = pool.ConnectAsync(server.Endpoint)
-        do! connection.Buffer.Stream.WriteAsync(payload)
+        do! connection.Stream.WriteAsync(payload)
 
-        let! size = Echo.readSize connection.Buffer.Stream
+        let! size = Echo.readSize connection.Stream
         size |> should equal payload.Length
 
         return connection
@@ -64,6 +64,29 @@ let ``disposed lease reuses the established connection`` () =
         use second = second
 
         second.Id |> should equal first.Id
+    }
+
+[<Test>]
+let ``connection with unread data is not reused`` () =
+    task {
+        use pool = new ConnectionPool(BufferSize, TimeSpan.FromSeconds(5.0))
+        use server = new Echo.Server(BufferSize)
+
+        use! first = connectAndPrime pool server
+        do! Echo.writeSize first.Stream payload.Length
+
+        let! result = first.Reader.ReadAsync()
+        let pendingBytes = result.Buffer.Length
+        first.Reader.AdvanceTo(result.Buffer.Start)
+
+        pendingBytes |> should equal payload.Length
+
+        first.Dispose()
+
+        let! second = pool.ConnectAsync(server.Endpoint)
+        use second = second
+
+        second.Id |> shouldNotEqual first.Id
     }
 
 [<Test>]
@@ -197,9 +220,9 @@ let ``concurrent release do not lease a physical connection twice`` () =
 
         let! initial = runConcurrently par (fun _ -> pool.ConnectAsync(server.Endpoint))
         use scope = DisposableStack.From(initial)
-        
+
         let initialIds = initial |> Array.map _.Id
-        
+
         initialIds |> Array.distinct |> shouldHaveLength par
 
         let! _ = runConcurrently par (fun i -> ValueTask<unit>(task { initial[i].Dispose() }))

@@ -1,10 +1,10 @@
 ﻿namespace FryProxy.IO
 
 open System
-open System.Buffers
 open System.Collections.Generic
 open System.Diagnostics
 open System.IO
+open System.IO.Pipelines
 open System.Net
 open System.Net.Sockets
 
@@ -15,41 +15,41 @@ open Microsoft.FSharp.Core
 open FryProxy.Lib
 open FryProxy.Extension
 
-/// Potentially reusable buffered connection, disposing which does not necessary equivalent to closing.
-type IConnection =
+/// Potentially reusable buffered connection, disposing which does not necessarily mean closing.
+type IPooledConnection =
+    inherit IConnection
     inherit IDisposable
 
     /// Identity of the underlying physical connection.
     abstract member Id: Guid
-
-    /// Read buffer wrapping a connection stream.
-    abstract member Buffer: ReadBuffer
 
     /// Close the connection freeing the underlying resources.
     abstract member Close: unit -> unit
 
 module Connection =
 
-    /// Backed by null stream and zero-length buffer.
+    /// Backed by a null stream.
     let Empty =
-        { new IConnection with
+        { new IPooledConnection with
             member _.Id = Guid.Empty
-            member _.Buffer = ReadBuffer(Memory.Empty, Stream.Null)
+            member _.Stream = Stream.Null
+            member _.Reader = PipeReader.Create(Stream.Null)
             member _.Close() = ()
             member _.Dispose() = () }
 
 
 
 /// Gives temporary exclusive ownership over the pooled connection.
-type internal ScopedConnection(id: Guid, rb: ReadBuffer, clear: bool -> unit) =
+type internal ScopedConnection(id: Guid, stream: Stream, reader: PipeReader, clear: bool -> unit) =
     let mutable closed = false
     let mutable disposed = false
 
     override _.ToString() = $"scoped({id})"
 
-    interface IConnection with
+    interface IPooledConnection with
         member _.Id = id
-        member _.Buffer = rb
+        member _.Stream = stream
+        member _.Reader = reader
 
         member _.Close() =
             if Interlocked.Exchange(&closed, true) |> not then
@@ -61,9 +61,11 @@ type internal ScopedConnection(id: Guid, rb: ReadBuffer, clear: bool -> unit) =
             if not closed && not alreadyDisposed then
                 clear closed
 
-type internal PooledConnection(ownedMem: byte IMemoryOwner, socket: Socket, stream: Stream) =
+type internal PooledConnection(socket: Socket, stream: Stream) =
     let id = Guid.NewGuid()
-    let rb = lazy ReadBuffer(ownedMem.Memory, stream)
+
+    let reader = PipeReader.Create(stream)
+
     let mutable idleSince = Stopwatch.GetTimestamp()
 
     let clearLease (conn: PooledConnection) close =
@@ -71,7 +73,12 @@ type internal PooledConnection(ownedMem: byte IMemoryOwner, socket: Socket, stre
             do conn.Close()
 
     /// Determine whether internal read buffer is empty.
-    member _.IsBufferEmpty = not rb.IsValueCreated || rb.Value.PendingSize = 0
+    member _.IsBufferEmpty =
+        match reader.TryRead() with
+        | true, result ->
+            do reader.AdvanceTo(result.Buffer.Start)
+            false
+        | false, _ -> true
 
     /// Determine whether underlying socket connected and has no pending data to be read.
     member _.IsSocketReady =
@@ -107,7 +114,7 @@ type internal PooledConnection(ownedMem: byte IMemoryOwner, socket: Socket, stre
         if Interlocked.Exchange(&idleSince, 0) = 0 then
             invalidOp $"{this} lease already taken"
         else
-            new ScopedConnection(id, rb.Value, cleanup)
+            new ScopedConnection(id, stream, reader, cleanup)
 
     /// Close underlying socket and release other connection resources.
     member this.Close() =
@@ -115,7 +122,6 @@ type internal PooledConnection(ownedMem: byte IMemoryOwner, socket: Socket, stre
 
         do ignore <| stack.Add stream
         do ignore <| stack.Add socket
-        do ignore <| stack.Add ownedMem
 
     override _.ToString() =
         let status =
@@ -148,7 +154,7 @@ type internal PoolState(endpoint: EndPoint, handler: TimerCallback) as this =
 // Initialises a fresh pooled connection.
 type ConnectionInit = NetworkStream -> Stream ValueTask
 
-/// Pool of outgoing TCP connections paired with a read buffer. Releases passive connection after a timeout.
+/// Pool of outgoing TCP connections paired with a persistent reader. Releases passive connection after a timeout.
 type ConnectionPool(bufferSize: int, timeout: TimeSpan) =
     static let defaultInit: ConnectionInit = id >> ValueTask.FromResult<Stream>
     let gate = obj ()
@@ -159,7 +165,6 @@ type ConnectionPool(bufferSize: int, timeout: TimeSpan) =
     let connect (init: ConnectionInit) (ip: EndPoint) =
         task {
             let stack = DisposableStack.Empty(raiseOnDispose = false)
-            let memLease = stack.Add(MemoryPool.Shared.Rent(bufferSize))
 
             try
                 let connectedSocket = stack.Add(new Socket(SocketType.Stream, ProtocolType.Tcp))
@@ -170,7 +175,7 @@ type ConnectionPool(bufferSize: int, timeout: TimeSpan) =
                 let networkStream = stack.Add(new NetworkStream(connectedSocket, true))
                 let! initialized = init networkStream
 
-                return PooledConnection(memLease, connectedSocket, initialized)
+                return PooledConnection(connectedSocket, initialized)
             with ex ->
                 stack.Dispose()
                 return ex.Rethrow()
@@ -259,7 +264,7 @@ type ConnectionPool(bufferSize: int, timeout: TimeSpan) =
     let establish init ep =
         task {
             let! conn = connect init ep
-            return conn.Lease(enqueue ep conn) :> IConnection
+            return conn.Lease(enqueue ep conn) :> IPooledConnection
         }
 
     let clearConnections (stack: DisposableStack) =
@@ -277,9 +282,9 @@ type ConnectionPool(bufferSize: int, timeout: TimeSpan) =
 
     /// Acquire a temporary ownership over new or pooled connection, which is returned back to the pool when lease
     /// ends unless it was closed.
-    member pool.ConnectAsync(ep: EndPoint) : IConnection ValueTask = pool.ConnectAsync(ep, defaultInit)
+    member pool.ConnectAsync(ep: EndPoint) : IPooledConnection ValueTask = pool.ConnectAsync(ep, defaultInit)
 
-    member _.ConnectAsync(ep: EndPoint, init: ConnectionInit) : IConnection ValueTask =
+    member _.ConnectAsync(ep: EndPoint, init: ConnectionInit) : IPooledConnection ValueTask =
         let isStopped = lock gate (fun () -> stopping.IsCancellationRequested)
 
         if isStopped then
