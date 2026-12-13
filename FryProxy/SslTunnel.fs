@@ -77,11 +77,11 @@ module TransparentTunnel =
             use sslClientStream = new SslStream(inbound.Stream, false)
             do! sslClientStream.AuthenticateAsServerAsync(authOpt)
 
-            let clientBuff = ReadBuffer(sslClientStream)
+            use outbound = StreamPipe.Borrow(sslClientStream)
 
             let servePersistentConn () =
                 task {
-                    let! ctx = Handlers.proxyHttpMessage connect chain clientBuff
+                    let! ctx = Handlers.proxyHttpMessage connect chain outbound
                     return ctx.KeepClientConnection
                 }
 

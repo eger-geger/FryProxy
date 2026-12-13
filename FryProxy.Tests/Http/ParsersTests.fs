@@ -32,7 +32,7 @@ type ParsersTests() =
     let bufferedStream () =
         let socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
         socket.Connect(listener.LocalEndpoint)
-        ReadBuffer(new NetworkStream(socket, true))
+        StreamPipe.Borrow(new NetworkStream(socket, true)) :> IConnection
 
     let wordCount (str: string) = str.Trim().Split().Length
 

@@ -114,7 +114,7 @@ let private reply
 
 let private executePipelineCore
     (pipeline: 'ctx RequestHandler)
-    (clientBuffer: ReadBuffer)
+    (client: IConnection)
     (responses: OutboundMessage Channel)
     (closedStreams: StreamId ChannelReader)
     =
@@ -132,7 +132,7 @@ let private executePipelineCore
             (transitionConnectionState closedStreams)
             |> tryParseConnectionFrame
             |> Parser.unfold
-            |> Parser.run clientBuffer.Reader
+            |> Parser.run client.Reader
 
         let frameEnum = frameSeq.GetAsyncEnumerator(connectionCts.Token)
 
@@ -251,7 +251,7 @@ let private executePipelineCore
 
 /// Read a request, run it through a pipeline to produce a response and write it back.
 /// Return response context produced by the pipeline as a result.
-let executePipelineIO (pipeline: 'ctx RequestHandler) (clientBuffer: ReadBuffer) =
+let executePipelineIO (pipeline: 'ctx RequestHandler) (client: IConnection) =
     task {
         let responses = Channel.CreateUnbounded<OutboundMessage>()
         let closedStreams = Channel.CreateUnbounded<StreamId>()
@@ -260,12 +260,12 @@ let executePipelineIO (pipeline: 'ctx RequestHandler) (clientBuffer: ReadBuffer)
             Http2Writer.run
             <| responses.Reader
             <| closedStreams.Writer
-            <| PipeWriter.Create(clientBuffer.Stream)
+            <| PipeWriter.Create(client.Stream)
 
         let reader =
             task {
                 try
-                    do! executePipelineCore pipeline clientBuffer responses closedStreams.Reader
+                    do! executePipelineCore pipeline client responses closedStreams.Reader
                 finally
                     do ignore <| responses.Writer.TryComplete()
             }

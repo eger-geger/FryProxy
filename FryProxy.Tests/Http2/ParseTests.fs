@@ -577,7 +577,7 @@ let testPeekHttpVersionDoesNotConsumeBytes () =
     task {
         let input = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"B
         use stream = new MemoryStream(input, false)
-        let rb = FryProxy.IO.ReadBuffer(stream)
+        let rb = FryProxy.IO.StreamPipe.Borrow(stream) :> FryProxy.IO.IConnection
         let! ver = Parser.run rb.Reader Parse.httpVersion
         ver |> should equal (struct (1uy, 1uy))
 

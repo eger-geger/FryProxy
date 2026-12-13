@@ -105,9 +105,9 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
 
             { Name = name; Comment = settings.Via.Comment; Protocol = "1.1" }
 
-    let serveHttp1 (clientBuff: ReadBuffer) =
+    let serveHttp1 (inbound: IConnection) =
         task {
-            let tunnelMw = establishTunnel clientBuff |> Middleware.tunnel
+            let tunnelMw = establishTunnel inbound |> Middleware.tunnel
 
             let handler =
                 Middleware.viaField currentHop.Value +> handler +> Middleware.maxForwards
@@ -116,7 +116,7 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
                 Handlers.proxyHttpMessage
                 <| establishPlainConnection
                 <| (tunnelMw +> handler)
-                <| clientBuff
+                <| inbound
 
             match ctx.Tunnel with
             | ValueSome tunnel ->
@@ -125,7 +125,7 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
             | ValueNone -> return ctx.KeepClientConnection
         }
 
-    let serveHttp2 (clientBuff: ReadBuffer) =
+    let serveHttp2 (inbound: IConnection) =
         task {
             let mutable serverCnx = Connection.Empty
 
@@ -152,8 +152,8 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
             let sealedHandler = handler.Seal(reverseHandler)
 
             try
-                let! _ = Parser.run clientBuff.Reader FryProxy.Http2.Parse.connectionPreface
-                do! Http2Handler.executePipelineIO sealedHandler clientBuff
+                let! _ = Parser.run inbound.Reader FryProxy.Http2.Parse.connectionPreface
+                do! Http2Handler.executePipelineIO sealedHandler inbound
             finally
                 do serverCnx.Close()
 
@@ -162,21 +162,21 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
 
     // Handle a single client request and return flag indicating
     // whether connection can be reused for subsequent requests.
-    let serve (clientBuff: ReadBuffer) =
+    let serve (inbound: IConnection) =
         task {
             let! verOpt =
                 task {
                     try
-                        return! Parser.run clientBuff.Reader FryProxy.Http2.Parse.httpVersion
+                        return! Parser.run inbound.Reader FryProxy.Http2.Parse.httpVersion
                     with
-                    | BufferReadError(:? IOException) -> return struct (0uy, 0uy)
+                    | ``.ctor``(:? IOException) -> return struct (0uy, 0uy)
                     | :? ParseError -> return struct (0uy, 0uy)
                     | _ -> return struct (0uy, 0uy)
                 }
 
             match verOpt with
-            | struct (2uy, _) -> return! serveHttp2 clientBuff
-            | struct (1uy, _) -> return! serveHttp1 clientBuff
+            | struct (2uy, _) -> return! serveHttp2 inbound
+            | struct (1uy, _) -> return! serveHttp1 inbound
             | _ -> return false
         }
 
@@ -186,11 +186,9 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
 
         task {
             use networkStream = new NetworkStream(socket, true)
-            use timeoutStream = new AsyncTimeoutDecorator(networkStream)
+            use streamPipe = StreamPipe.Transfer(new AsyncTimeoutDecorator(networkStream))
 
-            let clientBuff = ReadBuffer(timeoutStream)
-
-            while! serve clientBuff do
+            while! serve streamPipe do
                 do! networkStream.WaitInputAsync settings.ClientIdleTimeout
         }
 

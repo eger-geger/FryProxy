@@ -45,14 +45,13 @@
         <Compile Include="Extension\Stream.fs"/>
         <Compile Include="Extension\Memory.fs"/>
         <Compile Include="Extension\List.fs"/>
+        <Compile Include="Extension\PipeReader.fs" />
         <Compile Include="Lib\RangeList.fs"/>
         <Compile Include="Lib\DisposableStack.fs" />
         <Compile Include="IO\IByteBuffer.fs"/>
         <Compile Include="IO\IConsumable.fs"/>
         <Compile Include="IO\ByteBuffer.fs"/>
-        <Compile Include="IO\IConnection.fs"/>
-        <Compile Include="IO\ReadBuffer.fs"/>
-        <Compile Include="Extension\PipeReader.fs" />
+        <Compile Include="IO\Connection.fs" />
         <Compile Include="IO\BufferSpan.fs"/>
         <Compile Include="IO\BufferedParser\Types.fs"/>
         <Compile Include="IO\BufferedParser\LazyIter.fs"/>

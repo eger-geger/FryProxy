@@ -5,27 +5,23 @@ open System
 open System.IO
 open System.IO.Pipelines
 open System.Threading.Tasks
-open FryProxy.IO
+
+exception ReaderError of exn
 
 type PipeReader with
-
+    
     member reader.ReadBufferedAsync() =
         task {
             try
                 return! reader.ReadAsync()
             with err ->
-                return raise (BufferReadError err)
+                return raise (ReaderError err)
         }
         |> ValueTask<ReadResult>
 
     member reader.ReadAtLeastBufferedAsync(minimumSize: int) =
-        task {
-            try
-                return! reader.ReadAtLeastAsync(minimumSize)
-            with err ->
-                return raise (BufferReadError err)
-        }
-        |> ValueTask<ReadResult>
+        reader.ReadAtLeastAsync(minimumSize)
+        |> ValueTask.catchWith (fun err -> raise (ReaderError err))
 
     /// Discard up to the requested number of bytes, returning the number discarded.
     member reader.DiscardAsync(n: uint64) =

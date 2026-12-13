@@ -80,7 +80,7 @@ let testSucceeds (lines: seq<string>) =
 
     task {
         use stream = new MemoryStream(bytes)
-        let buffer = ReadBuffer(stream)
+        let buffer = StreamPipe.Borrow(stream) :> IConnection
 
         return! Parser.run buffer.Reader Parse.requestHeader
     }
@@ -99,6 +99,6 @@ let testFails (lines: seq<string>) =
     let bytes = String.Join(Tokens.CRLF, lines) |> Encoding.ASCII.GetBytes
 
     use stream = new MemoryStream(bytes)
-    let buffer = ReadBuffer(stream)
+    let buffer = StreamPipe.Borrow(stream) :> IConnection
 
     Parse.requestHeader |> Parser.run buffer.Reader |> shouldThrowAsync<ParseError>.From

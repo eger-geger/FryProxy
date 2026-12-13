@@ -69,7 +69,7 @@ subsequent traffic between client and tunnel destination until either connection
 ```fsharp
 type 'T Tunnel = delegate of handler: 'T RequestHandlerChain * idleTimeout: TimeSpan -> Task
 type TunnelConnectionFactory = delegate of (Stream -> Stream ValueTask) * Target -> IConnection ValueTask
-type 'T TunnelFactory = delegate of TunnelConnectionFactory * Target * client: ReadBuffer -> 'T Tunnel ValueTask
+type 'T TunnelFactory = delegate of TunnelConnectionFactory * Target * client: IConnection -> 'T Tunnel ValueTask
 ```
 
 #### FryProxy.OpaqueTunnel
@@ -142,15 +142,15 @@ type ResponseMessage = StatusLine Message
 ---
 
 ### FryProxy.IO
-Operates on raw sequence or stream of bytes and provides facilities (`FryProxy.IO.BufferedParser`) for parsing buffered 
-byte stream (`FryProxy.IO.ReadBuffer`) into something else. Notable types include: 
+Operates on byte streams through `FryProxy.IO.IConnection` and provides facilities (`FryProxy.IO.BufferedParser`) for
+parsing buffered data from a `PipeReader`. Notable types include:
 
-- `FryProxy.IO.ReadBuffer` – wraps a stream and memory buffer and allows incrementally reading and exploring the 
-stream content through buffer;
+- `FryProxy.IO.IConnection` – exposes a persistent `PipeReader` and its underlying duplex `Stream`;
+- `FryProxy.IO.StreamPipe` – adapts a `Stream` to `IConnection`, with borrowed and transferred ownership options;
 - `FryProxy.IO.IByteBuffer` – lazy loaded (copied) sequence of bytes of a known lenght; useful for representing HTTP
 message body without eagerly reading it into memory;
 - `FryProxy.IO.ConnectionPool` – pool of outgoing network connections;
-- `FryProxy.IO.BufferedParser` – parser and combinators incrementally consuming bytes from `ReadBuffer` and transforming
+- `FryProxy.IO.BufferedParser` – parser and combinators incrementally consuming bytes from a `PipeReader` and transforming
 them into something else (like HTTP message below);
 
 ```fsharp
@@ -163,5 +163,5 @@ type ParseState =
     | Yielded of Paused: IConsumable
 
 type 'a ParseResult = (ParseState * 'a) ValueTask
-type 'a Parser = ReadBuffer * ParseState -> 'a ParseResult
+type 'a Parser = (struct (PipeReader * ParseState)) -> 'a ParseResult
 ```

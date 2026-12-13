@@ -64,7 +64,7 @@ let ``responds with error when connection fails`` (err: exn, status: HttpStatusC
 let ``opaque tunnel forwards input already read by parser`` () =
     task {
         use stream = new MemoryStream([| 1uy; 2uy; 3uy |], false)
-        let rb = ReadBuffer(stream)
+        let rb = StreamPipe.Borrow(stream) :> IConnection
         let! first = Parser.pickByte |> Parser.run rb.Reader
         first |> should equal 1uy
 

@@ -46,8 +46,8 @@ let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: ICon
                     return ValueSome line
                 with
                 | :? ParseError -> return ValueNone
-                | BufferReadError(:? IOTimeoutException) -> return gatewayTimeout "reading 'Continue' line"
-                | BufferReadError(:? IOException as err) ->
+                | ``.ctor``(:? IOTimeoutException) -> return gatewayTimeout "reading 'Continue' line"
+                | ``.ctor``(:? IOException as err) ->
                     return serviceUnavailable <| fmtFailure "reading 'Continue' line" err
             }
 
@@ -62,8 +62,8 @@ let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: ICon
                     do! Message.writeBody req.Body serverWriter
                 with
                 | ParseError err -> return badRequest $"Malformed request body: {err}"
-                | BufferReadError(:? ReadTimeoutException) -> return requestTimeout "reading request body"
-                | BufferReadError(:? IOException as err) -> return badRequest <| fmtFailure "reading request body" err
+                | ``.ctor``(:? ReadTimeoutException) -> return requestTimeout "reading request body"
+                | ``.ctor``(:? IOException as err) -> return badRequest <| fmtFailure "reading request body" err
                 | :? WriteTimeoutException -> return gatewayTimeout "sending request body"
                 | :? IOException as err -> return badGateway <| fmtFailure "sending request body" err
             }
@@ -80,8 +80,8 @@ let writeRequestPlain (req: RequestMessage) (server: IConnection) =
             do! Message.write req server.Stream
         with
         | ParseError err -> return badRequest $"Malformed request body: {err}"
-        | BufferReadError(:? ReadTimeoutException) -> return requestTimeout "reading request body"
-        | BufferReadError(:? IOException as err) -> return badRequest <| fmtFailure "reading request body" err
+        | ``.ctor``(:? ReadTimeoutException) -> return requestTimeout "reading request body"
+        | ``.ctor``(:? IOException as err) -> return badRequest <| fmtFailure "reading request body" err
         | :? WriteTimeoutException -> return gatewayTimeout "sending request body"
         | :? IOException as err -> return badGateway <| fmtFailure "sending request body" err
     }
@@ -101,8 +101,8 @@ let readResponse (connection: IConnection) =
         try
             return! Parse.response |> Parser.run connection.Reader
         with
-        | BufferReadError(:? ReadTimeoutException) -> return gatewayTimeout "reading response"
-        | BufferReadError(:? IOException as err) -> return badGateway <| fmtFailure "reading response" err
+        | ``.ctor``(:? ReadTimeoutException) -> return gatewayTimeout "reading response"
+        | ``.ctor``(:? IOException as err) -> return badGateway <| fmtFailure "reading response" err
         | ParseError err -> return badGateway $"Received malformed HTTP response message: {err}"
     }
 
@@ -112,8 +112,8 @@ let readRequest (connection: IConnection) =
         try
             return! Parse.request |> Parser.run connection.Reader
         with
-        | BufferReadError(:? ReadTimeoutException) -> return requestTimeout "reading request"
-        | BufferReadError(:? IOException as err) -> return badRequest <| fmtFailure "reading request" err
+        | ``.ctor``(:? ReadTimeoutException) -> return requestTimeout "reading request"
+        | ``.ctor``(:? IOException as err) -> return badRequest <| fmtFailure "reading request" err
         | ParseError err -> return badRequest $"Received malformed HTTP request message: {err}"
     }
 
