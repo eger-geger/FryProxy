@@ -2,6 +2,7 @@
 module FryProxy.Http.Parse
 
 open System
+open System.Linq
 open System.Text
 open FryProxy.Extension
 open FryProxy.IO.BufferedParser
@@ -104,7 +105,7 @@ let chunkedBody: MessageBody Parser =
                 if size = 0UL then return ValueNone else return! someChunk
             }
 
-    Parser.unfold tryChunk |> Parser.map (fun enum -> enum.Map sndv |> Chunked)
+    Parser.unfold tryChunk |> Parser.map (fun enum -> enum.Select sndv |> Chunked)
 
 let parseMessage headerParser : _ Message Parser =
     bufferedParser {

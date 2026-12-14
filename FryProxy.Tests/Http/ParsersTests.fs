@@ -1,6 +1,7 @@
 ﻿namespace FryProxy.Tests.Http
 
 open System
+open System.Linq
 open System.Net
 open System.Net.Sockets
 open System.Text
@@ -150,23 +151,23 @@ type ParsersTests() =
             let buff = bufferedStream ()
 
             let! stream = Parser.unfold (takeHeadN 2) |> Parser.run buff.Reader
-            let! results = stream.ToList(ct)
+            let! results = stream.ToListAsync(ct)
 
             results |> should equal
             <| [ struct (1, lines[0] + "\n"); struct (2, lines[1] + "\n") ]
         }
 
     [<Test>]
-    member _.testAsyncEnumMap(ct: CancellationToken) =
+    member _.testAsyncEnumSelect(ct: CancellationToken) =
         task {
             let buff = bufferedStream ()
 
             let! stream =
                 Parser.unfold (takeHeadN 2)
-                |> Parser.map _.Map(fun struct (s, r) -> $"%d{s}:%s{r.Trim()}")
+                |> Parser.map _.Select(fun struct (s, r) -> $"%d{s}:%s{r.Trim()}")
                 |> Parser.run buff.Reader
 
-            let! results = stream.ToList(ct)
+            let! results = stream.ToListAsync(ct)
 
             results |> should equal [ $"1:%s{lines[0]}"; $"2:%s{lines[1]}" ]
         }

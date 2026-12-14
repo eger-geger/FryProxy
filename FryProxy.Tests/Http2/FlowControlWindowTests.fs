@@ -1,10 +1,10 @@
 module FryProxy.Tests.Http2.FlowControlWindowTests
 
 open System
+open System.Linq
 open System.Threading
 open System.Threading.Tasks
 open FryProxy.Http2
-open FryProxy.Extension.AsyncEnum
 open FryProxy.Tests.Constraints
 open FsUnit
 open NUnit.Framework
@@ -223,8 +223,8 @@ let ``SliceAsync yields full buffer when window has enough credit`` (cancel: Can
         let data = [| 1..10 |] |> Array.map byte
         let mem = ReadOnlyMemory<byte> data
 
-        let! slices = window.SliceAsync(mem).ToList(cancel)
-        slices |> List.length |> should equal 1
+        let! slices = window.SliceAsync(mem).ToListAsync(cancel)
+        slices.Count |> should equal 1
         slices[0].Span.SequenceEqual(data) |> should equal true
     }
 
@@ -274,4 +274,3 @@ let ``SliceAsync cancels during wait`` (cancel: CancellationToken) =
 
         do! enum.DisposeAsync()
     }
-
