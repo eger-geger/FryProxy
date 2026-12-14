@@ -24,7 +24,7 @@ let resolveTarget (next: Target * RequestMessage -> 'a ContextualResponse) (req:
 let tunnel<'Tunnel, 'T when 'T :> ITunnelAware<'Tunnel, 'T>> (factory: Target -> _ ValueTask) =
     whenMatch (fun req -> req.Header.StartLine.Method = HttpMethod.Connect)
     <| resolveTarget (fun (target, _) ->
-        ValueTask.FromTask
+        ValueTask.ofTask
         <| task {
             let ctx = new 'T()
 
@@ -44,7 +44,7 @@ let clientConnection req (next: #IClientConnectionAware<_> RequestHandler) =
 
     let keepAlive = connField |> Option.map fst |> Connection.isPersistent httpVer
 
-    ValueTask.FromTask
+    ValueTask.ofTask
     <| task {
         let! resp, ctx = next.Invoke({ req with Header.Fields = requestFields })
         let ctx' = ctx.WithKeepClientConnection keepAlive
@@ -62,7 +62,7 @@ let clientConnection req (next: #IClientConnectionAware<_> RequestHandler) =
 
 /// Drop 'Connection' response field and determine whether upstream connection can be reused.
 let upstreamConnection req (next: #IUpstreamConnectionAware<_> RequestHandler) =
-    ValueTask.FromTask
+    ValueTask.ofTask
     <| task {
         let! resp, ctx = next.Invoke req
         let httpVer = resp.Header.StartLine.Version
@@ -79,7 +79,7 @@ let upstreamConnection req (next: #IUpstreamConnectionAware<_> RequestHandler) =
 let viaField hop req (next: _ RequestHandler) =
     let inline appendHop fields = Via.append hop fields
 
-    ValueTask.FromTask
+    ValueTask.ofTask
     <| task {
         let! resp, ctx = next.Invoke({ req with Header.Fields = appendHop req.Header.Fields })
 

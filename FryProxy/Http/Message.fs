@@ -36,14 +36,14 @@ module MessageBody =
         match body with
         | Empty -> ValueTask.FromResult(ReadOnlyMemory.Empty)
         | Sized buff ->
-            ValueTask.FromTask
+            ValueTask.ofTask
             <| task {
                 use ms = new MemoryStream(int buff.Size)
                 do! buff.WriteAsync ms
                 return ReadOnlyMemory(ms.ToArray())
             }
         | Chunked chunks ->
-            ValueTask.FromTask
+            ValueTask.ofTask
             <| task {
                 use msm = new MemoryStream()
                 use itr = chunks.GetAsyncEnumerator()

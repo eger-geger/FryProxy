@@ -131,7 +131,7 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
 
             let reverseHandler =
                 RequestHandler(fun req ->
-                    ValueTask.FromTask
+                    ValueTask.ofTask
                     <| task {
                         match Request.tryResolveTarget req.Header with
                         | ValueNone -> return Response.plainText 400us "Unable to determine target host", new 'T()
@@ -169,7 +169,7 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
                     try
                         return! Parser.run inbound.Reader FryProxy.Http2.Parse.httpVersion
                     with
-                    | ``.ctor``(:? IOException) -> return struct (0uy, 0uy)
+                    | ReaderError(:? IOException) -> return struct (0uy, 0uy)
                     | :? ParseError -> return struct (0uy, 0uy)
                     | _ -> return struct (0uy, 0uy)
                 }

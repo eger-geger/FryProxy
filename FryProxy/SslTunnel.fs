@@ -52,7 +52,7 @@ module OpaqueTunnel =
 
     /// Create an opaque tunnel between client and server from connections.
     let establish (connector: TunnelConnectionFactory) target inbound =
-        ValueTask.FromTask
+        ValueTask.ofTask
         <| task {
             let! outbound = connector.Invoke(ValueTask.FromResult<_>, target)
             return Tunnel(fun _ -> transmit inbound outbound)
@@ -90,7 +90,7 @@ module TransparentTunnel =
         }
 
     let authenticate (options: SslClientAuthenticationOptions) (stream: Stream) =
-        ValueTask.FromTask
+        ValueTask.ofTask
         <| task {
             let sslStream = new SslStream(stream, false)
             do! sslStream.AuthenticateAsClientAsync(options)
@@ -125,7 +125,7 @@ module TransparentTunnel =
         let connect target =
             connector.Invoke(authenticate targetOpt, target)
 
-        ValueTask.FromTask
+        ValueTask.ofTask
         <| task {
             use! conn = connect target // validate and pre-allocate connection
             do ignore conn

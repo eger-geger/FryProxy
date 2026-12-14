@@ -104,7 +104,7 @@ type AsyncTimeoutDecorator(s: Stream) =
         timeoutRead s
         <| fun s ct -> s.ReadAsync(buffer, ct).AsTask()
         <| cancellationToken
-        |> ValueTask.FromTask
+        |> ValueTask.ofTask
 
     override _.WriteAsync(buffer, offset, count, cancellationToken) =
         timeoutWrite s

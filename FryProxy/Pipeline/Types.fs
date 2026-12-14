@@ -47,7 +47,7 @@ module RequestHandler =
 
     /// Convert a context-less request handler to a contextual one with a newly initialized context.
     let withContext (next: 'a -> ResponseMessage ValueTask) arg : 'T ContextualResponse =
-        ValueTask.FromTask
+        ValueTask.ofTask
         <| task {
             let! resp = next arg
             return resp, new 'T()

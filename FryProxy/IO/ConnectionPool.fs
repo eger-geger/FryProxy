@@ -292,7 +292,7 @@ type ConnectionPool(bufferSize: int, timeout: TimeSpan) =
         else
             match dequeue ep with
             | ValueSome cnx -> ValueTask.FromResult(cnx)
-            | ValueNone -> ValueTask.FromTask(establish init ep)
+            | ValueNone -> ValueTask.ofTask(establish init ep)
 
     /// Release all passive connections and stop producing new one.
     member _.Stop() =

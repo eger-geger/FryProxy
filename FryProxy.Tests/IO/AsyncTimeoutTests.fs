@@ -31,7 +31,7 @@ type SlowStream(buff: byte array, timeout) =
     override _.WriteTimeout = timeout
 
     override _.ReadAsync(buffer, ct) =
-        base.ReadAsync(buffer, ct).AsTask() |> delay ct |> ValueTask.FromTask
+        base.ReadAsync(buffer, ct).AsTask() |> delay ct |> ValueTask.ofTask
 
     override _.WriteAsync(buffer, ct) =
         base.WriteAsync(buffer, ct).AsTask().AsUnit() |> delay ct |> ValueTask

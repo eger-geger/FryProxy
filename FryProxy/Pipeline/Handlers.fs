@@ -46,9 +46,8 @@ let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: ICon
                     return ValueSome line
                 with
                 | :? ParseError -> return ValueNone
-                | ``.ctor``(:? IOTimeoutException) -> return gatewayTimeout "reading 'Continue' line"
-                | ``.ctor``(:? IOException as err) ->
-                    return serviceUnavailable <| fmtFailure "reading 'Continue' line" err
+                | ReaderError(:? IOTimeoutException) -> return gatewayTimeout "reading 'Continue' line"
+                | ReaderError(:? IOException as err) -> return serviceUnavailable <| fmtFailure "reading 'Continue' line" err
             }
 
         let transferBody (line: StatusLine) =
@@ -62,8 +61,8 @@ let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: ICon
                     do! Message.writeBody req.Body serverWriter
                 with
                 | ParseError err -> return badRequest $"Malformed request body: {err}"
-                | ``.ctor``(:? ReadTimeoutException) -> return requestTimeout "reading request body"
-                | ``.ctor``(:? IOException as err) -> return badRequest <| fmtFailure "reading request body" err
+                | ReaderError(:? ReadTimeoutException) -> return requestTimeout "reading request body"
+                | ReaderError(:? IOException as err) -> return badRequest <| fmtFailure "reading request body" err
                 | :? WriteTimeoutException -> return gatewayTimeout "sending request body"
                 | :? IOException as err -> return badGateway <| fmtFailure "sending request body" err
             }
@@ -80,8 +79,8 @@ let writeRequestPlain (req: RequestMessage) (server: IConnection) =
             do! Message.write req server.Stream
         with
         | ParseError err -> return badRequest $"Malformed request body: {err}"
-        | ``.ctor``(:? ReadTimeoutException) -> return requestTimeout "reading request body"
-        | ``.ctor``(:? IOException as err) -> return badRequest <| fmtFailure "reading request body" err
+        | ReaderError(:? ReadTimeoutException) -> return requestTimeout "reading request body"
+        | ReaderError(:? IOException as err) -> return badRequest <| fmtFailure "reading request body" err
         | :? WriteTimeoutException -> return gatewayTimeout "sending request body"
         | :? IOException as err -> return badGateway <| fmtFailure "sending request body" err
     }
@@ -96,13 +95,13 @@ let writeRequestResolvingExpectation (client: IConnection) (req: RequestMessage)
 
 /// Parse response message from the buffer and convert IO and parsing errors to failures with a status code.
 let readResponse (connection: IConnection) =
-    ValueTask.FromTask
+    ValueTask.ofTask
     <| task {
         try
             return! Parse.response |> Parser.run connection.Reader
         with
-        | ``.ctor``(:? ReadTimeoutException) -> return gatewayTimeout "reading response"
-        | ``.ctor``(:? IOException as err) -> return badGateway <| fmtFailure "reading response" err
+        | ReaderError(:? ReadTimeoutException) -> return gatewayTimeout "reading response"
+        | ReaderError(:? IOException as err) -> return badGateway <| fmtFailure "reading response" err
         | ParseError err -> return badGateway $"Received malformed HTTP response message: {err}"
     }
 
@@ -112,8 +111,8 @@ let readRequest (connection: IConnection) =
         try
             return! Parse.request |> Parser.run connection.Reader
         with
-        | ``.ctor``(:? ReadTimeoutException) -> return requestTimeout "reading request"
-        | ``.ctor``(:? IOException as err) -> return badRequest <| fmtFailure "reading request" err
+        | ReaderError(:? ReadTimeoutException) -> return requestTimeout "reading request"
+        | ReaderError(:? IOException as err) -> return badRequest <| fmtFailure "reading request" err
         | ParseError err -> return badRequest $"Received malformed HTTP request message: {err}"
     }
 
@@ -136,7 +135,7 @@ let reverseProxy (connect: Target -> IPooledConnection ValueTask) writeRequest =
         }
 
     let exchange (target, request) =
-        ValueTask.FromTask
+        ValueTask.ofTask
         <| task {
             try
                 let! rb = tryConnect target
@@ -187,7 +186,7 @@ let proxyHttpMessage
         let mutable serverConn = Connection.Empty
 
         let establishScopedConnection target =
-            ValueTask.FromTask
+            ValueTask.ofTask
             <| task {
                 let! conn = connect target
                 do serverConn <- conn

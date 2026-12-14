@@ -29,7 +29,7 @@ type BufferSpan
             else
                 let copyTask =
                     task {
-                        let! prefix = reader.DiscardAsync(uint64 start)
+                        let! prefix = reader.DiscardAsync(uint64 start) |> ReadError.task
 
                         if prefix <> uint64 start then
                             raise (EndOfStreamException $"Discarded {prefix} bytes of {start} before EOF.")
@@ -40,7 +40,7 @@ type BufferSpan
                             raise (EndOfStreamException $"Copied {copied} bytes of {length} before EOF.")
 
                         let suffixSize = size - copied - prefix
-                        let! suffix = reader.DiscardAsync suffixSize
+                        let! suffix = reader.DiscardAsync suffixSize |> ReadError.task
 
                         if suffix <> suffixSize then
                             raise (EndOfStreamException $"Discarded {suffix} bytes of {suffixSize} before EOF.")

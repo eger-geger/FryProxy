@@ -54,7 +54,8 @@ let inline commit (parser: _ Parser) struct (reader, state) : _ ParseResult =
         | struct (Yielded _, _) as result -> ParseResult.unit result
         | struct (Running offset, a) ->
             reader.DiscardAsync(uint64 offset)
-            |> ValueTask.FromTask
+            |> ReadError.task
+            |> ValueTask.ofTask
             |> ValueTask.bind (fun discarded ->
                 if discarded = (uint64 offset) then
                     ParseResult.unit (Running 0u, a)
@@ -133,7 +134,8 @@ let decodeExactly (n: uint32) fn : 'a Parser =
         elif offset' > uint32 Int32.MaxValue then
             ParseResult.error $"Decoding {n} bytes of {typeof<'a>} exceeds maximum offset size"
         else
-            reader.ReadAtLeastBufferedAsync(int offset')
+            reader.ReadAtLeastAsync(int offset')
+            |> ReadError.wrap
             |> ValueTask.bind (fun result ->
                 let buffer = result.Buffer
 
@@ -178,7 +180,7 @@ let decodeThrough (delimiter: byte) (fn: byte ReadOnlySequence -> 'a) : 'a Parse
             let mutable offset' = offset
 
             while decoded.IsValueNone do
-                let! result = reader.ReadBufferedAsync()
+                let! result = reader.ReadAsync() |> ReadError.valueTask
 
                 let buffer = result.Buffer
 
