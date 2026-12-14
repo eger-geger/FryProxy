@@ -230,7 +230,7 @@ let frameEncodeCases =
       <| [ 0x00uy; 0x00uy; 0x08uy; 0x07uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
          @ [ 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
       <| { Header = { Length = 8u; Flags = 0uy; Type = FrameType.GOAWAY; StreamId = 0u }
-           Body = GoAway { Last = 0u; ErrorCode = ErrorCode.NO_ERROR; DebugData = ByteBuffer.empty } }
+           Body = GoAway { Last = 0u; ErrorCode = ErrorCode.NO_ERROR; DebugData = MemoryByteSeq.Empty } }
 
       tc "GOAWAY last=100 error=INTERNAL_ERROR"
       <| [ 0x00uy; 0x00uy; 0x08uy; 0x07uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
@@ -240,7 +240,7 @@ let frameEncodeCases =
              GoAway
                  { Last = 100u
                    ErrorCode = ErrorCode.INTERNAL_ERROR
-                   DebugData = ByteBuffer.empty } }
+                   DebugData = MemoryByteSeq.Empty } }
 
       tc "GOAWAY last=1048575 error=FLOW_CONTROL_ERROR"
       <| [ 0x00uy; 0x00uy; 0x08uy; 0x07uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
@@ -250,7 +250,7 @@ let frameEncodeCases =
              GoAway
                  { Last = 1048575u
                    ErrorCode = ErrorCode.FLOW_CONTROL_ERROR
-                   DebugData = ByteBuffer.empty } }
+                   DebugData = MemoryByteSeq.Empty } }
 
       tc "GOAWAY last=2147483647 error=REFUSED_STREAM"
       <| [ 0x00uy; 0x00uy; 0x08uy; 0x07uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
@@ -260,7 +260,7 @@ let frameEncodeCases =
              GoAway
                  { Last = 2147483647u
                    ErrorCode = ErrorCode.REFUSED_STREAM
-                   DebugData = ByteBuffer.empty } } ]
+                   DebugData = MemoryByteSeq.Empty } } ]
 
 [<TestCaseSource(nameof frameEncodeCases)>]
 let testEncodeFrame (frame: Frame) (expectedBytes: byte[]) =
@@ -303,7 +303,7 @@ let testFrameSettings (settings: Setting list) (expected: Frame) =
 
 let frameGoAwayCases =
     let emptyBody last errorCode =
-        GoAway { Last = last; ErrorCode = errorCode; DebugData = ByteBuffer.empty }
+        GoAway { Last = last; ErrorCode = errorCode; DebugData = MemoryByteSeq.Empty }
 
     let tc name (last: uint32) (errorCode: ErrorCode) (expected: Frame) =
         TestCaseData(last, errorCode, expected).SetName(name)

@@ -175,4 +175,4 @@ let testLocalEndDoesNotCloseOpenRequest () =
 
     Frame.emptyData 1u
     |> ServerConnection.transition halfClosedLocal
-    |> shouldEqual (Transition.content ByteBuffer.empty (H2Stream.HalfClosedLocal 1u) halfClosedLocal)
+    |> shouldEqual (Transition.content MemoryByteSeq.Empty (H2Stream.HalfClosedLocal 1u) halfClosedLocal)

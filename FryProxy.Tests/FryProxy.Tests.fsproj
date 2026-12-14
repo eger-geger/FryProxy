@@ -38,7 +38,6 @@
         <Compile Include="Lib\DisposableStackTests.fs" />
         <Compile Include="IO\Echo.fs" />
         <Compile Include="IO\ConnectionPoolTests.fs" />
-        <Compile Include="IO\ByteBufferTests.fs"/>
         <Compile Include="IO\ParserTests.fs"/>
         <Compile Include="IO\AsyncTimeoutTests.fs" />
         <Compile Include="Http\RequestLineTests.fs"/>

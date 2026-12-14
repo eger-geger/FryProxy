@@ -21,7 +21,9 @@ type IByteBuffer =
 type MemoryByteSeq(mem: ReadOnlyMemory<byte>) =
 
     member _.Memory = mem
-
+    
+    static member Empty  = MemoryByteSeq(ReadOnlyMemory.Empty)
+    
     override _.Equals(obj) =
         match obj with
         | :? MemoryByteSeq as bs -> mem.Span.SequenceEqual(bs.Memory.Span)
