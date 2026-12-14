@@ -5,6 +5,7 @@ open System.IO
 open System.Net
 open System.Net.Sockets
 open System.Threading.Tasks
+open FryProxy
 open FryProxy.Http
 open FryProxy.Http.Fields
 open FryProxy.IO

@@ -5,6 +5,7 @@ open System.IO
 open System.IO.Pipelines
 open System.Threading
 open System.Threading.Tasks
+open FryProxy
 open FryProxy.Extension
 
 /// Continuous bytes sequence of fixed length backed by buffer.

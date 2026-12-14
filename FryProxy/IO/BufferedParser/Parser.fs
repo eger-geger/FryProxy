@@ -5,6 +5,7 @@ open System.Buffers
 open System.Collections.Generic
 open System.IO.Pipelines
 open System.Threading.Tasks
+open FryProxy
 open FryProxy.Extension
 open FryProxy.IO
 
@@ -135,7 +136,7 @@ let decodeExactly (n: uint32) fn : 'a Parser =
             ParseResult.error $"Decoding {n} bytes of {typeof<'a>} exceeds maximum offset size"
         else
             reader.ReadAtLeastAsync(int offset')
-            |> ReadError.wrap
+            |> ReadError.valueTask
             |> ValueTask.bind (fun result ->
                 let buffer = result.Buffer
 
@@ -272,7 +273,7 @@ let discard (n: uint64) =
             | reader, 0u ->
                 ParseResult.liftTask
                 <| task {
-                    let! discarded = reader.DiscardAsync n
+                    let! discarded = (reader.DiscardAsync n) |> ReadError.task
 
                     if discarded < n then
                         return! ParseResult.error $"Discarded {discarded} bytes of {n} before EOF."
