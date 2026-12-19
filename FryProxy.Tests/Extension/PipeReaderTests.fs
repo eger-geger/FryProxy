@@ -6,15 +6,21 @@ open System.IO
 open System.IO.Pipelines
 open FryProxy.Extension
 open FsUnit
+open FsUnitTyped
 open NUnit.Framework
+
+let private sourceBytes = [| 1uy; 2uy; 3uy |]
+
+let private createPipe (bytes: byte[]) =
+    let pipe = Pipe()
+    pipe.Writer.Write(bytes)
+    pipe.Writer.Complete()
+    pipe
 
 [<Test>]
 let ``discard consumes requested bytes and preserves the remainder`` () =
     task {
-        let pipe = Pipe()
-        let source = [| 1uy; 2uy; 3uy; 4uy |]
-        let! _ = pipe.Writer.WriteAsync(source.AsMemory())
-        pipe.Writer.Complete()
+        let pipe = createPipe [| 1uy; 2uy; 3uy; 4uy |]
 
         let! discarded = pipe.Reader.DiscardAsync 2UL
         discarded |> should equal 2UL
@@ -30,9 +36,7 @@ let ``discard consumes requested bytes and preserves the remainder`` () =
 [<Test>]
 let ``discard returns bytes available before EOF`` () =
     task {
-        let pipe = Pipe()
-        let! _ = pipe.Writer.WriteAsync([| 1uy; 2uy |].AsMemory())
-        pipe.Writer.Complete()
+        let pipe = createPipe [| 1uy; 2uy |]
 
         let! discarded = pipe.Reader.DiscardAsync 3UL
         discarded |> should equal 2UL
@@ -66,10 +70,7 @@ let ``discard advances a canceled read before throwing`` () =
 [<Test>]
 let ``copy copies only requested bytes and preserves the remainder`` () =
     task {
-        let pipe = Pipe()
-        let source = [| 1uy; 2uy; 3uy; 4uy |]
-        let! _ = pipe.Writer.WriteAsync(source.AsMemory())
-        pipe.Writer.Complete()
+        let pipe = createPipe [| 1uy; 2uy; 3uy; 4uy |]
         use destination = new MemoryStream()
 
         let! copied = pipe.Reader.CopyToAsync(2UL, destination)
@@ -88,9 +89,7 @@ let ``copy copies only requested bytes and preserves the remainder`` () =
 [<Test>]
 let ``copy returns bytes copied before EOF`` () =
     task {
-        let pipe = Pipe()
-        let! _ = pipe.Writer.WriteAsync([| 1uy; 2uy |].AsMemory())
-        pipe.Writer.Complete()
+        let pipe = createPipe [| 1uy; 2uy |]
         use destination = new MemoryStream()
 
         let! copied = pipe.Reader.CopyToAsync(3UL, destination)
@@ -102,12 +101,86 @@ let ``copy returns bytes copied before EOF`` () =
     }
 
 [<Test>]
+let ``writer copy writes requested bytes and preserves the remainder`` () =
+    task {
+        let src = createPipe sourceBytes
+
+        let dst = Pipe()
+
+        let! copied, flushResult = src.Reader.CopyToAsync(2UL, dst.Writer)
+
+        copied |> should equal 2UL
+        flushResult |> shouldEqual <| FlushResult()
+
+        let! dstResult = dst.Reader.ReadAsync()
+        dstResult.Buffer.ToArray() |> should equal [| 1uy; 2uy |]
+        dst.Reader.AdvanceTo(dstResult.Buffer.End)
+
+        let! srcResult = src.Reader.ReadAsync()
+        srcResult.Buffer.ToArray() |> should equal [| 3uy |]
+    }
+
+[<Test>]
+let ``reader keeps unprocessed bytes when writer is cancelled while copying`` () =
+    task {
+        let src = createPipe [| 1uy; 2uy; 3uy; 4uy |]
+
+        let dst = Pipe()
+        dst.Writer.CancelPendingFlush()
+
+        let! copied, flushResult = src.Reader.CopyToAsync(2UL, dst.Writer)
+
+        copied |> should equal 2UL
+        flushResult.IsCanceled |> should equal true
+
+        let! result = src.Reader.ReadAsync()
+        result.Buffer.ToArray() |> should equal [| 3uy; 4uy |]
+    }
+
+[<Test>]
+let ``reader keeps unprocessed bytes when writer fails`` () =
+    task {
+        let src = createPipe sourceBytes
+
+        let dst = Pipe()
+        dst.Writer.Complete()
+
+        let mutable failed = false
+
+        try
+            let! _ = src.Reader.CopyToAsync(2UL, dst.Writer)
+            ()
+        with :? InvalidOperationException ->
+            failed <- true
+        
+        failed |> should equal true
+
+        let! result = src.Reader.ReadAsync()
+        result.Buffer.ToArray() |> should equal sourceBytes
+        src.Reader.AdvanceTo(result.Buffer.End)
+    }
+
+[<Test>]
+let ``reader keeps unprocessed bytes when writer completes`` () =
+    task {
+        let src = createPipe sourceBytes
+
+        let dst = Pipe()
+        dst.Reader.Complete()
+
+        let! copied, flushResult = src.Reader.CopyToAsync(2UL, dst.Writer)
+
+        copied |> should equal 2UL
+        flushResult.IsCompleted |> should equal true
+
+        let! readResult = src.Reader.ReadAsync()
+        readResult.Buffer.ToArray() |> should equal [| 3uy |]
+    }
+
+[<Test>]
 let ``copy preserves bytes when destination write fails`` () =
     task {
-        let pipe = Pipe()
-        let source = [| 1uy; 2uy; 3uy |]
-        let! _ = pipe.Writer.WriteAsync(source.AsMemory())
-        pipe.Writer.Complete()
+        let pipe = createPipe sourceBytes
         let destination = new MemoryStream()
         destination.Dispose()
 
@@ -124,7 +197,7 @@ let ``copy preserves bytes when destination write fails`` () =
         let! result = pipe.Reader.ReadAsync()
         let remaining = result.Buffer.ToArray()
         pipe.Reader.AdvanceTo(result.Buffer.End)
-        remaining |> should equal source
+        remaining |> should equal sourceBytes
 
         pipe.Reader.Complete()
     }
