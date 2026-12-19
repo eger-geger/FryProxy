@@ -20,6 +20,29 @@ type IByteBuffer =
     /// Asynchronously copy bytes to a pipe writer.
     abstract CopyToAsync: PipeWriter -> ValueTask<FlushResult>
 
+[<AutoOpen>]
+module ByteBufferExtensions =
+
+    type IByteBuffer with
+
+        /// Asynchronously read bytes from a buffer.
+        member this.ReadAsync() =
+            task {
+                use buffer = new MemoryStream()
+                let writer = PipeWriter.Create(buffer)
+                let! _ = this.CopyToAsync(writer)
+                writer.Complete()
+                return buffer.ToArray()
+            }
+
+        /// Copy all bytes from the buffer to the stream using throw-away pipe writer.
+        member this.CopyToAsync(stream: Stream) =
+            task {
+                let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+                let! _ = this.CopyToAsync(writer)
+                writer.Complete()
+            }
+
 /// Readonly bytes stored in memory.
 [<Struct; CustomEquality; CustomComparison>]
 type MemoryByteSeq(mem: byte ReadOnlyMemory) =

@@ -3,11 +3,11 @@ namespace FryProxy.Http
 open System
 open System.Collections.Generic
 open System.IO
+open System.IO.Pipelines
 open System.Text
 open System.Threading
 open System.Threading.Tasks
 open FryProxy.IO
-open FryProxy.Extension
 open FryProxy.Http.Fields
 
 [<Struct>]
@@ -35,13 +35,7 @@ module MessageBody =
     let read body =
         match body with
         | Empty -> ValueTask.FromResult(ReadOnlyMemory.Empty)
-        | Sized buff ->
-            ValueTask.ofTask
-            <| task {
-                use ms = new MemoryStream(int buff.Size)
-                do! buff.WriteAsync ms
-                return ReadOnlyMemory(ms.ToArray())
-            }
+        | Sized buff -> buff.ReadAsync() |> Task.map ReadOnlyMemory |> ValueTask.ofTask
         | Chunked chunks ->
             ValueTask.ofTask
             <| task {
@@ -50,7 +44,7 @@ module MessageBody =
 
                 while! itr.MoveNextAsync() do
                     match itr.Current.Body with
-                    | Content buff -> do! buff.WriteAsync(msm)
+                    | Content buff -> do! buff.CopyToAsync(msm)
                     | Trailer _ -> ()
 
                 return ReadOnlyMemory(msm.ToArray())
@@ -94,19 +88,19 @@ module Message =
         let fields = msg.Header.Fields
 
         let fields' =
-            match fields |> List.tryFindIndex(fun f -> f.Name = f.Name) with
+            match fields |> List.tryFindIndex (fun f -> f.Name = f.Name) with
             | Some i -> List.updateAt i fld fields
             | None -> fields @ [ fld ]
 
         { msg with Header.Fields = fields' }
 
     /// Replace or add a model-defined field in/to a message.
-    let withFieldOf (fld: #IFieldModel<_>) = withField(FieldOf fld)
+    let withFieldOf (fld: #IFieldModel<_>) = withField (FieldOf fld)
 
     /// Removes all header fields with a name from the message.
     let withoutField name (msg: _ Message) =
         { msg with
-            Header.Fields = msg.Header.Fields |> List.filter(fun f -> f.Name <> name) }
+            Header.Fields = msg.Header.Fields |> List.filter (fun f -> f.Name <> name) }
 
     /// Write chunked message content to stream.
     let writeChunks (chunks: Chunk IAsyncEnumerable) wr =
@@ -167,14 +161,14 @@ module Message =
     /// Matches upfront known content of non-zero size
     let (|HasContentLength|_|) fields =
         ContentLength.TryFind fields
-        |> Option.map(_.ContentLength)
-        |> Option.bind(fun l -> if l > 0UL then Some l else None)
+        |> Option.map (_.ContentLength)
+        |> Option.bind (fun l -> if l > 0UL then Some l else None)
 
     /// Matches content split into variable-sized chunks
     let (|HasChunkedEncoding|_|) fields =
         let encoding =
             TransferEncoding.TryFind fields
-            |> Option.map(_.TransferEncoding)
+            |> Option.map (_.TransferEncoding)
             |> Option.bind List.tryLast
 
         match encoding with

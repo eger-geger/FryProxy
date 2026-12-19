@@ -9,6 +9,7 @@ open FryProxy.Http
 open FryProxy.Http2
 open FryProxy.Http2.Frames
 open FryProxy.Http2.Hpack
+open FryProxy.IO
 open FryProxy.IO.BufferedParser
 open FsUnit
 open NUnit.Framework
@@ -44,7 +45,7 @@ let private cases =
 let ``writes correct frames`` (messages: OutboundMessage list) (expectedBody: byte[]) =
     task {
         use stream = new MemoryStream()
-        let destination = PipeWriter.Create(stream)
+
         let channel = Channel.CreateUnbounded<OutboundMessage>()
         let closedStreams = Channel.CreateUnbounded<StreamId>()
 
@@ -52,7 +53,10 @@ let ``writes correct frames`` (messages: OutboundMessage list) (expectedBody: by
             do! channel.Writer.WriteAsync(message)
 
         channel.Writer.Complete()
-        do! Http2Writer.run channel.Reader closedStreams.Writer destination
+
+        do!
+            Http2Writer.run channel.Reader closedStreams.Writer
+            <| PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
 
         closedStreams.Reader.TryRead() |> should equal (true, 1u)
         closedStreams.Reader.TryRead() |> fst |> should equal false
@@ -82,9 +86,8 @@ let ``writes correct frames`` (messages: OutboundMessage list) (expectedBody: by
 
         match List.last frames with
         | { Body = FrameBody.Data data } ->
-            use body = new MemoryStream()
-            do! data.Data.WriteAsync(body)
-            body.ToArray() |> should equal expectedBody
+            let! body = data.Data.ReadAsync()
+            body |> should equal expectedBody
         | _ -> failwith "Expected a DATA frame"
     }
 
@@ -92,7 +95,7 @@ let ``writes correct frames`` (messages: OutboundMessage list) (expectedBody: by
 let ``publishes only DATA and HEADERS with END_STREAM in order`` () =
     task {
         use stream = new MemoryStream()
-        let destination = PipeWriter.Create(stream)
+
         let channel = Channel.CreateUnbounded<OutboundMessage>()
         let closedStreams = Channel.CreateUnbounded<StreamId>()
 
@@ -117,7 +120,10 @@ let ``publishes only DATA and HEADERS with END_STREAM in order`` () =
             do! channel.Writer.WriteAsync(message)
 
         channel.Writer.Complete()
-        do! Http2Writer.run channel.Reader closedStreams.Writer destination
+
+        do!
+            Http2Writer.run channel.Reader closedStreams.Writer
+            <| PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
 
         closedStreams.Reader.TryRead() |> should equal (true, 1u)
         closedStreams.Reader.TryRead() |> should equal (true, 3u)
@@ -129,7 +135,10 @@ let ``publishes only DATA and HEADERS with END_STREAM in order`` () =
 let ``writes END_STREAM frame when notification channel is completed`` () =
     task {
         use stream = new MemoryStream()
-        let destination = PipeWriter.Create(stream)
+
+        let destination =
+            PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+
         let channel = Channel.CreateUnbounded<OutboundMessage>()
         let closedStreams = Channel.CreateUnbounded<StreamId>()
         closedStreams.Writer.Complete()

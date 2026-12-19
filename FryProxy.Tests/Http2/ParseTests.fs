@@ -2,8 +2,10 @@ module FryProxy.Tests.Http2.ParseTests
 
 open System
 open System.IO
+open System.IO.Pipelines
 open FryProxy.Http2
 open FryProxy.Http2.Frames
+open FryProxy.IO
 open FryProxy.IO.BufferedParser
 open FryProxy.Tests.Constraints
 open NUnit.Framework
@@ -337,15 +339,15 @@ let testParseDataFrameCases =
 let testParseDataFrame bytes header padLen body =
     task {
         use inputBuffer = new MemoryStream(bytes, false)
-        use outputBuffer = new MemoryStream()
         let! frameOpt = Parser.runS frame inputBuffer
 
         match frameOpt with
         | { Header = h; Body = Data fb } ->
             h |> should equal header
-            do! fb.Data.WriteAsync(outputBuffer)
             fb.PadLength |> should equal padLen
-            outputBuffer.ToArray() |> should equal body
+            
+            let! data = fb.Data.ReadAsync()
+            data |> should equal body
         | _ -> failwith "Expected DATA frame"
     }
 
@@ -385,14 +387,19 @@ let testParseGoAwayFrame (bytes: byte[]) header last errorCode (expectedDebug: b
     task {
         use inputBuffer = new MemoryStream(bytes, false)
         use outputBuffer = new MemoryStream()
+
+        let outputWriter: PipeWriter =
+            PipeWriter.Create(outputBuffer, StreamPipeWriterOptions(leaveOpen = true))
+
         let! frame = Parser.runS frame inputBuffer
-        
+
         match frame with
         | { Header = h; Body = GoAway ga } ->
             h |> should equal header
             ga.Last |> should equal last
             ga.ErrorCode |> should equal errorCode
-            do! ga.DebugData.WriteAsync(outputBuffer)
+            let! _ = ga.DebugData.CopyToAsync outputWriter
+            outputWriter.Complete()
             outputBuffer.ToArray() |> should equal expectedDebug
         | _ -> failwith "Expected GOAWAY frame"
     }
@@ -414,6 +421,7 @@ let testParseFrameUnknown (bytes: byte[]) =
     task {
         use stream = new MemoryStream(bytes, false)
         let! result = Parser.runS frame stream
+
         match result with
         | { Body = Extension _ } -> ()
         | _ -> failwith "Expected Extension frame"
@@ -537,6 +545,7 @@ let testConnectionPrefaceConsumesOnlyTheMatchingPreface () =
     task {
         let input = Array.append "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"B [| 0x2Auy |]
         use stream = new MemoryStream(input, false)
+
         let parser =
             bufferedParser {
                 let! matches = Parse.connectionPreface
@@ -554,6 +563,7 @@ let testConnectionPrefaceDoesNotConsumeNonmatchingInput () =
         let input = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"B
         use stream = new MemoryStream(input, false)
         let remaining = Memory(Array.zeroCreate input.Length)
+
         let parser =
             bufferedParser {
                 let! matches = Parse.connectionPreface
@@ -577,7 +587,7 @@ let testPeekHttpVersionDoesNotConsumeBytes () =
     task {
         let input = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"B
         use stream = new MemoryStream(input, false)
-        let rb = FryProxy.IO.StreamPipe.Borrow(stream) :> FryProxy.IO.IConnection
+        let rb = StreamPipe.Borrow(stream) :> IConnection
         let! ver = Parser.run rb.Reader Parse.httpVersion
         ver |> should equal (struct (1uy, 1uy))
 

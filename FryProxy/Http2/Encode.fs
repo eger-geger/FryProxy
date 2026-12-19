@@ -68,8 +68,7 @@ let inline private goAway (body: GoAwayBody) (bw: PipeWriter) =
     task {
         do writeUint32 body.Last bw
         do writeUint32 (uint32 body.ErrorCode) bw
-        do! body.DebugData.WriteAsync(bw.AsStream())
-        return! bw.FlushAsync()
+        return! body.DebugData.CopyToAsync bw
     }
     |> ValueTask<FlushResult>
 
@@ -82,24 +81,13 @@ let inline private settings (body: SettingsBody) (bw: byte IBufferWriter) =
         do writeUint16 (uint16 s.Type) bw
         do writeUint32 s.Value bw
 
-let inline private data (body: DataBody) (bw: PipeWriter) =
-    task {
-        do! body.Data.WriteAsync(bw.AsStream())
-        return! bw.FlushAsync()
-    }
-    |> ValueTask<FlushResult>
+let inline private data (body: DataBody) (bw: PipeWriter) = body.Data.CopyToAsync bw
 
 let inline private headers (header: FrameHeader) (body: HeadersBody) (bw: PipeWriter) =
     if FrameHeader.hasFlag HeadersFlags.PRIORITY header then
         priority body bw
 
     bw.WriteAsync body.FieldFragment
-
-let inline private extension (body: ExtensionBody) (bw: PipeWriter) =
-    task {
-        do! body.ExtensionData.WriteAsync(bw.AsStream())
-        return! bw.FlushAsync()
-    }
 
 let inline private flushed (writer: ^T -> byte IBufferWriter -> unit) (value: ^T) (bw: PipeWriter) =
     writer value bw
@@ -121,7 +109,7 @@ let frame (frame: Frame) (pw: PipeWriter) =
         | GoAway body -> return! goAway body pw
         | WindowUpdate body -> return! flushed writeUint32 body.Increment pw
         | Continuation c -> return! pw.WriteAsync c.FieldFragment
-        | Extension body -> return! extension body pw
+        | Extension body -> return! body.ExtensionData.CopyToAsync pw
     }
     |> ValueTask<FlushResult>
 
