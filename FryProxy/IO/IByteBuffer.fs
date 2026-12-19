@@ -2,6 +2,7 @@
 
 open System
 open System.IO
+open System.IO.Pipelines
 open System.Threading.Tasks
 
 /// Readonly sequence of bytes.
@@ -16,14 +17,17 @@ type IByteBuffer =
     /// Asynchronously write bytes to a stream.
     abstract WriteAsync: Stream -> ValueTask
 
+    /// Asynchronously copy bytes to a pipe writer.
+    abstract CopyToAsync: PipeWriter -> ValueTask<FlushResult>
+
 /// Readonly bytes stored in memory.
 [<Struct; CustomEquality; CustomComparison>]
-type MemoryByteSeq(mem: ReadOnlyMemory<byte>) =
+type MemoryByteSeq(mem: byte ReadOnlyMemory) =
 
     member _.Memory = mem
-    
-    static member Empty  = MemoryByteSeq(ReadOnlyMemory.Empty)
-    
+
+    static member Empty = MemoryByteSeq(ReadOnlyMemory.Empty)
+
     override _.Equals(obj) =
         match obj with
         | :? MemoryByteSeq as bs -> mem.Span.SequenceEqual(bs.Memory.Span)
@@ -46,3 +50,5 @@ type MemoryByteSeq(mem: ReadOnlyMemory<byte>) =
             MemoryByteSeq(mem.Slice(start, int length))
 
         member _.WriteAsync(stream: Stream) = stream.WriteAsync(mem)
+
+        member _.CopyToAsync(writer: PipeWriter) = writer.WriteAsync(mem)

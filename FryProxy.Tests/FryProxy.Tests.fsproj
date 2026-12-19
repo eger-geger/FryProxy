@@ -37,6 +37,8 @@
         <Compile Include="Lib\RangeListTests.fs" />
         <Compile Include="Lib\DisposableStackTests.fs" />
         <Compile Include="IO\Echo.fs" />
+        <Compile Include="IO\ByteBufferTests.fs" />
+        <Compile Include="IO\BufferSpanTests.fs" />
         <Compile Include="IO\ConnectionTests.fs" />
         <Compile Include="IO\ConnectionPoolTests.fs" />
         <Compile Include="IO\ParserTests.fs"/>
