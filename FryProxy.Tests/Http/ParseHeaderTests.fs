@@ -102,3 +102,21 @@ let testFails (lines: seq<string>) =
     let buffer = StreamPipe.Borrow(stream) :> IConnection
 
     Parse.requestHeader |> Parser.run buffer.Reader |> shouldThrowAsync<ParseError>.From
+
+[<TestCase("\r\n")>]
+[<TestCase(" \t\r\n")>]
+let testEmptyLineAcceptsWhitespace (line: string) =
+    let bytes = Encoding.ASCII.GetBytes(line)
+
+    let buffer = new StreamPipe(new MemoryStream(bytes))
+
+    Parser.run buffer.Reader Parse.emptyLine
+
+[<Test>]
+let testEmptyLineRejectsNonWhitespace() =
+    let bytes = Encoding.ASCII.GetBytes("x\r\n")
+    
+    use buffer = new StreamPipe(new MemoryStream(bytes))
+
+    Parse.emptyLine |> Parser.run buffer.Reader |> shouldThrowAsync<ParseError>.From
+

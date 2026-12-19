@@ -23,6 +23,8 @@ type StreamPipe(stream: Stream, leaveOpen: bool) =
 
     let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
 
+    new(stream) = new StreamPipe(stream, false)
+
     static member Borrow(stream: Stream) =
         new StreamPipe(stream, leaveOpen = true)
 

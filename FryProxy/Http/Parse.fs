@@ -2,6 +2,7 @@
 module FryProxy.Http.Parse
 
 open System
+open System.Buffers
 open System.Linq
 open System.Text
 open FryProxy.Extension
@@ -16,15 +17,27 @@ let utf8Line = Parser.decodeThrough '\n'B (fun bytes -> Encoding.UTF8.GetString(
 let decodeLine decode =
     utf8Line |> Parser.flatmap decode |> Parser.commit
 
+let private whiteSpaceBytes = [| ' 'B; '\t'B; '\n'B; '\v'B; '\f'B; '\r'B |]
+
+let private isBlank (seq: byte ReadOnlySequence) =
+    let mutable reader = SequenceReader(seq)
+    let mutable prefix = ReadOnlySequence.Empty
+    let mutable blank = true
+    
+    while blank && reader.TryReadToAny(&prefix, whiteSpaceBytes) do
+        blank <- prefix.IsEmpty
+
+    blank && reader.End
+
 /// Consume and ignore empty line.
-let emptyLine: Parser<unit> =
-    utf8Line
-    |> Parser.must "empty" String.IsNullOrWhiteSpace
+let emptyLine: unit Parser =
+    Parser.decodeThrough '\n'B isBlank
+    |> Parser.must "empty" id
     |> Parser.commit
     |> Parser.ignore
 
 /// Consume a single HTTP field.
-let field: Parser<Field> =
+let field: Field Parser =
     bufferedParser {
         let! name, value =
             Parser.decodeThrough '\n'B Field.trySplitNameValue
