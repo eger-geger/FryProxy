@@ -1,7 +1,9 @@
 namespace FryProxy.Http
 
 open System
+open System.Buffers
 open Microsoft.FSharp.Core
+open System.Text
 
 [<Struct>]
 type Field = { Name: string; Value: string }
@@ -22,15 +24,32 @@ module Field =
     /// Join multiple field values via comma.
     let inline joinValues (values: string list) = String.Join(", ", values)
 
-    /// Attempt to decode a line as a folded continuation of a field value.
-    let tryFoldedLine (line: string) =
-        let isFolded = [ Tokens.WS; Tokens.HTAB ] |> List.exists line.StartsWith
-        if isFolded then Some(line.Trim()) else None
+    /// Attempt to decode a UTF-8 encoded line as a folded continuation of a field value.
+    let tryFoldedLine (line: byte ReadOnlySequence) =
+        let mutable reader = SequenceReader(line)
+        let mutable first = 0uy
+        
+        if reader.TryRead(&first) && (first = ' 'B || first = '\t'B) then
+            Some(Encoding.UTF8.GetString(&line).Trim())
+        else
+            None
 
-    let trySplitNameValue (line: string) =
-        match line.Split([| ':' |], 2) with
-        | [| name; value |] when (String.IsNullOrWhiteSpace >> not) name -> Some(name.Trim(), value.Trim())
-        | _ -> None
+    /// Split a UTF-8 encoded field line at its first colon, trimming both parts.
+    /// Returns None when the colon is missing or the trimmed field name is empty.
+    let trySplitNameValue (line: byte ReadOnlySequence) =
+        let mutable reader = SequenceReader(line)
+        let mutable name = ReadOnlySequence.Empty
+
+        if not (reader.TryReadTo(&name, ':'B)) then
+            None
+        else
+            let valueBytes = reader.UnreadSequence
+            let name = Encoding.UTF8.GetString(&name).Trim()
+
+            if String.IsNullOrWhiteSpace name then
+                None
+            else
+                Some(name, Encoding.UTF8.GetString(&valueBytes).Trim())
 
     /// Encode HTTP field for transmission.
     let inline encode { Name = name; Value = value } = $"{name}: {value}"

@@ -1,5 +1,8 @@
 namespace FryProxy.Tests.Http
 
+open System
+open System.Buffers
+open System.Text
 open FryProxy.Http
 open NUnit.Framework
 
@@ -45,8 +48,27 @@ type FieldTests() =
                 success "Accept: application/json,application/xml"
                 <| ("Accept", "application/json,application/xml")
 
-
+            yield success "Accept: application/json: charset=utf-8" ("Accept", "application/json: charset=utf-8")
+            yield success "Accept: café" ("Accept", "café")
+            yield success "Accept: application/json\r\n" ("Accept", "application/json")
         }
 
     [<TestCaseSource(nameof FieldTests.decodeFieldCases)>]
-    member this.testSplitNameValue line = Field.trySplitNameValue line
+    member this.testSplitNameValue(line: string) =
+        Field.trySplitNameValue (ReadOnlySequence(Encoding.UTF8.GetBytes line))
+
+    static member private foldedLineCases =
+        let case (line: string) expected =
+            TestCaseData(line, ExpectedResult = expected)
+
+        seq {
+            yield case "" None
+            yield case "Accept: application/json\r\n" None
+            yield case " application/json\r\n" (Some "application/json")
+            yield case "\t application/json \r\n" (Some "application/json")
+            yield case " café\r\n" (Some "café")
+        }
+
+    [<TestCaseSource(nameof FieldTests.foldedLineCases)>]
+    member this.testFoldedLine(line: string) =
+        Field.tryFoldedLine (ReadOnlySequence(Encoding.UTF8.GetBytes line))

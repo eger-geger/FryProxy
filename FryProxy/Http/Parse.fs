@@ -26,9 +26,16 @@ let emptyLine: Parser<unit> =
 /// Consume a single HTTP field.
 let field: Parser<Field> =
     bufferedParser {
-        let! name, value = decodeLine Field.trySplitNameValue
+        let! name, value =
+            Parser.decodeThrough '\n'B Field.trySplitNameValue
+            |> Parser.flatmap id
+            |> Parser.commit
 
-        let! folds = utf8Line |> Parser.flatmap Field.tryFoldedLine |> Parser.eager |> Parser.commit
+        let! folds =
+            Parser.decodeThrough '\n'B Field.tryFoldedLine
+            |> Parser.flatmap id
+            |> Parser.eager
+            |> Parser.commit
 
         return String.Join(Tokens.WS, value :: folds).Trim() |> Field.create name
     }
