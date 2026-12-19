@@ -1,7 +1,6 @@
 module FryProxy.Pipeline.Http2Handler
 
 open System.IO
-open System.IO.Pipelines
 open System.Net.Http
 open System.Threading
 open System.Threading.Channels
@@ -260,7 +259,7 @@ let executePipelineIO (pipeline: 'ctx RequestHandler) (client: IConnection) =
             Http2Writer.run
             <| responses.Reader
             <| closedStreams.Writer
-            <| PipeWriter.Create(client.Stream)
+            <| client.Writer
 
         let reader =
             task {

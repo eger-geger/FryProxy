@@ -33,14 +33,15 @@ module Connection =
         { new IPooledConnection with
             member _.Id = Guid.Empty
             member _.Stream = Stream.Null
-            member _.Reader = PipeReader.Create(Stream.Null)
+            member _.Reader = PipeReader.Create(Stream.Null, StreamPipeReaderOptions(leaveOpen = true))
+            member _.Writer = PipeWriter.Create(Stream.Null, StreamPipeWriterOptions(leaveOpen = true))
             member _.Close() = ()
             member _.Dispose() = () }
 
 
 
 /// Gives temporary exclusive ownership over the pooled connection.
-type internal ScopedConnection(id: Guid, stream: Stream, reader: PipeReader, clear: bool -> unit) =
+type internal ScopedConnection(id: Guid, stream: Stream, reader: PipeReader, writer: PipeWriter, clear: bool -> unit) =
     let mutable closed = false
     let mutable disposed = false
 
@@ -50,6 +51,7 @@ type internal ScopedConnection(id: Guid, stream: Stream, reader: PipeReader, cle
         member _.Id = id
         member _.Stream = stream
         member _.Reader = reader
+        member _.Writer = writer
 
         member _.Close() =
             if Interlocked.Exchange(&closed, true) |> not then
@@ -65,8 +67,10 @@ type internal PooledConnection(socket: Socket, stream: Stream) =
     let id = Guid.NewGuid()
 
     let reader = PipeReader.Create(stream)
+    let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
 
     let mutable idleSince = Stopwatch.GetTimestamp()
+    let mutable closed = false
 
     let clearLease (conn: PooledConnection) close =
         if Interlocked.Exchange(&idleSince, Stopwatch.GetTimestamp()) = 0 && close then
@@ -84,10 +88,13 @@ type internal PooledConnection(socket: Socket, stream: Stream) =
     member _.IsSocketReady =
         socket.Connected && not (socket.Poll(0, SelectMode.SelectRead))
 
+    /// Determine whether the writer has no output waiting to be flushed.
+    member _.IsWriterReady = writer.CanGetUnflushedBytes && writer.UnflushedBytes = 0
+
     /// Determines whether connection is ready to be used.
     member this.IsReady =
         try
-            this.IsSocketReady && this.IsBufferEmpty
+            this.IsSocketReady && this.IsBufferEmpty && this.IsWriterReady
         with _ ->
             false
 
@@ -114,14 +121,16 @@ type internal PooledConnection(socket: Socket, stream: Stream) =
         if Interlocked.Exchange(&idleSince, 0) = 0 then
             invalidOp $"{this} lease already taken"
         else
-            new ScopedConnection(id, stream, reader, cleanup)
+            new ScopedConnection(id, stream, reader, writer, cleanup)
 
     /// Close underlying socket and release other connection resources.
-    member this.Close() =
-        use stack = DisposableStack.Empty(raiseOnDispose = false)
+    member _.Close() =
+        if not <| Interlocked.Exchange(&closed, true) then
+            use stack = DisposableStack.Empty(raiseOnDispose = false)
 
-        do ignore <| stack.Add stream
-        do ignore <| stack.Add socket
+            do ignore <| stack.Add stream
+            do ignore <| stack.Add socket
+            do stack.Add(fun () -> writer.Complete(ObjectDisposedException(nameof PooledConnection)))
 
     override _.ToString() =
         let status =

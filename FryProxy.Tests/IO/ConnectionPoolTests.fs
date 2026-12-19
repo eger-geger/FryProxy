@@ -1,6 +1,7 @@
 ﻿module FryProxy.Tests.IO.ConnectionPoolTests
 
 open System
+open System.Buffers
 open System.IO
 open System.Linq
 open System.Net.Sockets
@@ -58,12 +59,39 @@ let ``disposed lease reuses the established connection`` () =
         use server = new Echo.Server(BufferSize)
 
         use! first = connectAndPrime pool server
+        
+        do! Echo.writeSize first.Stream payload.Length
+        let echoed = Array.zeroCreate<byte> payload.Length
+        do! first.Stream.ReadExactlyAsync(Memory(echoed))
+        echoed |> should equal (payload.ToArray())
+        
+        first.Dispose()
+
+        use! second = pool.ConnectAsync(server.Endpoint)
+        second.Id |> should equal first.Id
+
+        let! result = second.Writer.WriteAsync(payload)
+        result.IsCanceled |> should equal false
+        result.IsCompleted |> should equal false
+        
+        let! size = Echo.readSize second.Stream
+        size |> should equal payload.Length
+    }
+
+[<Test>]
+let ``lease with unflushed writer output is not reused`` () =
+    task {
+        use pool = new ConnectionPool(BufferSize, TimeSpan.FromSeconds(5.0))
+        use server = new Echo.Server(BufferSize)
+
+        use! first = connectAndPrime pool server
+        first.Writer.Write(payload.Span)
         first.Dispose()
 
         let! second = pool.ConnectAsync(server.Endpoint)
         use second = second
 
-        second.Id |> should equal first.Id
+        second.Id |> shouldNotEqual first.Id
     }
 
 [<Test>]
