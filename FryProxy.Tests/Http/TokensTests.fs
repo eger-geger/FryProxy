@@ -10,7 +10,7 @@ let ascii (value: string) = Encoding.ASCII.GetBytes value
 
 let private parseDigitCases =
     let tc name (value: byte) (expected: byte voption) =
-        TestCaseData(value, expected).SetName(name)
+        TestCaseData(value).Returns(expected).SetName(name)
 
     [ tc "zero digit" '0'B (ValueSome 0uy)
       tc "middle digit" '5'B (ValueSome 5uy)
@@ -21,12 +21,12 @@ let private parseDigitCases =
       tc "non-ASCII byte" 0x80uy ValueNone ]
 
 [<TestCaseSource(nameof parseDigitCases)>]
-let testParseDigit (value: byte) (expected: byte voption) =
-    Tokens.parseDigit value |> shouldEqual expected
+let testParseDigit (value: byte) =
+    Tokens.parseDigit value
 
 let private tokenSequenceCases =
     let tc name (bytes: byte array) (expected: bool) =
-        TestCaseData(bytes, expected).SetName(name)
+        TestCaseData(bytes).Returns(expected).SetName(name)
 
     let tokenCharacters =
         "abcdefghijklmnopqrstuvwxyz"
@@ -42,8 +42,17 @@ let private tokenSequenceCases =
       tc "non-ASCII byte" [| 0x80uy |] false ]
 
 [<TestCaseSource(nameof tokenSequenceCases)>]
-let testIsTokenSequence (bytes: byte array) (expected: bool) =
-    Tokens.isTokenSequence (ReadOnlySequence bytes) |> shouldEqual expected
+let testIsTokenSequence (bytes: byte array) =
+    Tokens.isTokenSequence (ReadOnlySequence bytes)
+
+[<TestCase("", ExpectedResult = true)>]
+[<TestCase(" ", ExpectedResult = true)>]
+[<TestCase("\t\n\v\f\r", ExpectedResult = true)>]
+[<TestCase(" \t\n\v\f\r ", ExpectedResult = true)>]
+[<TestCase("text", ExpectedResult = false)>]
+[<TestCase(" \ttext\r\n", ExpectedResult = false)>]
+let testIsBlank (input: string) =
+    Tokens.isBlank (ReadOnlySequence(ascii input))
 
 [<TestCase("GET /items", "GET", "/items")>]
 [<TestCase("GET\t/items", "GET", "/items")>]
@@ -58,13 +67,13 @@ let testTryReadToWS (input: string) (expectedField: string) (expectedRemaining: 
     Encoding.ASCII.GetString(reader.UnreadSequence.ToArray())
     |> shouldEqual expectedRemaining
 
-[<TestCase("")>]
-[<TestCase("GET/items")>]
+[<TestCase("", ExpectedResult = false)>]
+[<TestCase("GET/items", ExpectedResult = false)>]
 let testTryReadToWhitespaceWithoutSeparator (input: string) =
     let mutable reader = SequenceReader(ReadOnlySequence(ascii input))
     let mutable field = ReadOnlySequence.Empty
 
-    Tokens.tryReadToWhitespace (&field, &reader) |> shouldEqual false
+    Tokens.tryReadToWhitespace (&field, &reader)
 
 [<TestCase("\n", "", "")>]
 [<TestCase("HTTP/1.1\n", "HTTP/1.1", "")>]
@@ -81,11 +90,11 @@ let testTryReadToLineBreak (input: string) (expectedLine: string) (expectedSuffi
     Encoding.ASCII.GetString(reader.UnreadSequence.ToArray())
     |> shouldEqual expectedSuffix
 
-[<TestCase("")>]
-[<TestCase("\r")>]
-[<TestCase("HTTP/1.1")>]
+[<TestCase("", ExpectedResult = false)>]
+[<TestCase("\r", ExpectedResult = false)>]
+[<TestCase("HTTP/1.1", ExpectedResult = false)>]
 let testTryReadToLineBreakWithoutLineBreak (input: string) =
     let mutable reader = SequenceReader(ReadOnlySequence(ascii input))
     let mutable line = ReadOnlySequence.Empty
 
-    Tokens.tryReadToLineBreak (&line, &reader) |> shouldEqual false
+    Tokens.tryReadToLineBreak (&line, &reader)

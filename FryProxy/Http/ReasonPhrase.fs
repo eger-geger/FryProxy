@@ -1,6 +1,18 @@
 module FryProxy.Http.ReasonPhrase
 
 open System
+open System.Buffers
+
+let inline private isReasonPhraseChar (value: byte) =
+    value = '\t'B || (value >= ' 'B && value <> 0x7Fuy)
+
+/// Decodes a `reason-phrase` as defined by RFC 9112 Section 4.1.
+/// The phrase may contain HTAB, SP, visible ASCII, and obs-text; invalid input returns `ValueNone`.
+let tryDecode (seq: byte ReadOnlySequence) : string voption =
+    if not (Tokens.matchAll isReasonPhraseChar seq) then
+        ValueNone
+    else
+        ValueSome(String.Create(int seq.Length, seq, Tokens.copyCharsTo))
 
 let forStatusCode (code: uint16) =
     match code with

@@ -2,7 +2,6 @@
 module FryProxy.Http.Parse
 
 open System
-open System.Buffers
 open System.Linq
 open System.Text
 open FryProxy.Extension
@@ -17,21 +16,9 @@ let utf8Line = Parser.decodeThrough '\n'B (fun bytes -> Encoding.UTF8.GetString(
 let decodeLine decode =
     utf8Line |> Parser.flatmap decode |> Parser.commit
 
-let private whiteSpaceBytes = [| ' 'B; '\t'B; '\n'B; '\v'B; '\f'B; '\r'B |]
-
-let private isBlank (seq: byte ReadOnlySequence) =
-    let mutable reader = SequenceReader(seq)
-    let mutable prefix = ReadOnlySequence.Empty
-    let mutable blank = true
-    
-    while blank && reader.TryReadToAny(&prefix, whiteSpaceBytes) do
-        blank <- prefix.IsEmpty
-
-    blank && reader.End
-
 /// Consume and ignore empty line.
 let emptyLine: unit Parser =
-    Parser.decodeThrough '\n'B isBlank
+    Parser.decodeThrough '\n'B Tokens.isBlank
     |> Parser.must "empty" id
     |> Parser.commit
     |> Parser.ignore
@@ -63,18 +50,20 @@ let requestLine: Parser<RequestLine> =
     |> Parser.commit
 
 /// Consume HTTP response first line.
-let statusLine: Parser<StatusLine> =
-    decodeLine (StatusLine.tryDecode >> voption.toOption)
+let statusLine: StatusLine Parser =
+    Parser.decodeThrough '\n'B (StatusLine.tryParse >> voption.toOption)
+    |> Parser.flatmap id
+    |> Parser.commit
 
 /// Consume "Continue" status line.
 let continueLine: Parser<StatusLine> =
     let tryContinueLine =
-        StatusLine.tryDecode
+        StatusLine.tryParse
         >> ValueOption.bind (fun line -> if line.Code = 100us then ValueSome line else ValueNone)
         >> ValueOption.toOption
 
     bufferedParser {
-        let! line = decodeLine tryContinueLine
+        let! line = Parser.decodeThrough '\n'B tryContinueLine |> Parser.flatmap id |> Parser.commit
         do! emptyLine
         return line
     }

@@ -15,6 +15,19 @@ let CRLF = "\r\n"
 
 let SpaceBytes = ReadOnlyMemory [| ' 'B; '\t'B |]
 
+let BlankBytes = ReadOnlyMemory [| ' 'B; '\t'B; '\n'B; '\v'B; '\f'B; '\r'B |]
+
+/// Returns whether the sequence is empty or contains only ASCII whitespace bytes (SP, HTAB, LF, VT, FF, or CR).
+let inline isBlank (seq: byte ReadOnlySequence) =
+    let mutable reader = SequenceReader(seq)
+    let mutable prefix = ReadOnlySequence.Empty
+    let mutable ok = true
+
+    while ok && reader.TryReadToAny(&prefix, BlankBytes.Span) do
+        ok <- prefix.IsEmpty
+
+    ok && reader.End
+
 /// Parses an ASCII decimal digit (`DIGIT`), as defined by RFC 9110 Section 5.6.1, to its numeric value.
 /// Returns `ValueNone` if the byte is not an ASCII digit.
 let inline parseDigit (value: byte) : byte voption =
@@ -48,7 +61,7 @@ let inline tryReadToWhitespace (seq: byte ReadOnlySequence outref, reader: byte 
 /// Accepts either LF or CRLF and returns false if neither is present.
 let inline tryReadToLineBreak (seq: byte ReadOnlySequence outref, reader: byte SequenceReader byref) =
     let ok = reader.TryReadTo(&seq, '\n'B, advancePastDelimiter = true)
-    
+
     if ok && not seq.IsEmpty && seq.Slice(seq.Length - 1L).FirstSpan[0] = '\r'B then
         seq <- seq.Slice(0L, seq.Length - 1L)
 
