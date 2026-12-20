@@ -59,11 +59,12 @@
         <Compile Include="IO\AsyncTimeout.fs"/>
         <Compile Include="IO\ConnectionPool.fs"/>
         <Compile Include="Http\Protocol.fs"/>
+        <Compile Include="Http\Tokens.fs" />
         <Compile Include="Http\Method.fs" />
         <Compile Include="Http\Types.fs"/>
-        <Compile Include="Http\Tokens.fs"/>
         <Compile Include="Http\ReasonPhrase.fs"/>
         <Compile Include="Http\StatusLine.fs"/>
+        <Compile Include="Http\RequestTarget.fs" />
         <Compile Include="Http\RequestLine.fs"/>
         <Compile Include="Http\Field.fs"/>
         <Compile Include="Http\Fields\Comment.fs"/>
