@@ -58,7 +58,9 @@ let fields: Parser<Field list> = field |> Parser.eager
 
 /// Consume HTTP request first line.
 let requestLine: Parser<RequestLine> =
-    decodeLine (RequestLine.tryDecode >> voption.toOption)
+    Parser.decodeThrough '\n'B (RequestLine.tryParse >> voption.toOption)
+    |> Parser.flatmap id
+    |> Parser.commit
 
 /// Consume HTTP response first line.
 let statusLine: Parser<StatusLine> =

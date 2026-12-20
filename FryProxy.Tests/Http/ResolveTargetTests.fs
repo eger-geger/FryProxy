@@ -1,11 +1,14 @@
 ﻿module FryProxy.Tests.Http.ResolveRequestTargetTests
 
+open System.Buffers
+open System.Text
 open FryProxy.Http
 open NUnit.Framework
 
 let samples =
     let tc (line, fields, target: Target) =
-        let line = RequestLine.tryDecode line |> ValueOption.get
+        let bytes = Encoding.ASCII.GetBytes(line + "\r\n")
+        let line = RequestLine.tryParse (ReadOnlySequence(bytes)) |> ValueOption.get
         TestCaseData({ StartLine = line; Fields = fields }).Returns(target)
 
     let localhost8080 = { Host = "localhost"; Port = ValueSome 8080 }

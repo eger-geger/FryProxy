@@ -25,6 +25,10 @@ let validHeaders =
             <| List.empty
 
         yield
+            tc [ "GET \t  / HTTP/1.1"; "" ] <||| ("GET", "/", "1.1")
+            <| List.empty
+
+        yield
             tc [ "GET / HTTP/1.1"; "Accept: application/json"; "" ] <||| ("GET", "/", "1.1")
             <| [ "Accept", "application/json" ]
 

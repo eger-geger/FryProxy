@@ -43,6 +43,7 @@
         <Compile Include="IO\ConnectionPoolTests.fs" />
         <Compile Include="IO\ParserTests.fs"/>
         <Compile Include="IO\AsyncTimeoutTests.fs" />
+        <Compile Include="Http\TokensTests.fs" />
         <Compile Include="Http\RequestLineTests.fs"/>
         <Compile Include="Http\RequestTargetTests.fs" />
         <Compile Include="Http\MethodTests.fs" />

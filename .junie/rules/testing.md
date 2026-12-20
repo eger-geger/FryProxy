@@ -38,6 +38,8 @@
 
 # Fluent Test Cases
 
+- Prefer inline NUnit `[<TestCase>]` attributes directly on the test when arguments can be expressed as attribute
+  values and the test signature accepts them; use `[<TestCaseSource>]` when cases need generated data or richer setup.
 - For a pure function with many scenarios, a local `TestCaseData` factory can keep case names, inputs, and expected
   results consistent. Set `TestName` and `ExpectedResult` on generated NUnit cases when those features improve
   readability.

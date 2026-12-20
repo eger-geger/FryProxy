@@ -3,6 +3,7 @@
 open System
 open System.Buffers
 
+
 [<Literal>]
 let WS = ' '
 
@@ -11,6 +12,8 @@ let HTAB = '\t'
 
 [<Literal>]
 let CRLF = "\r\n"
+
+let SpaceBytes = ReadOnlyMemory [| ' 'B; '\t'B |]
 
 /// Parses an ASCII decimal digit (`DIGIT`), as defined by RFC 9110 Section 5.6.1, to its numeric value.
 /// Returns `ValueNone` if the byte is not an ASCII digit.
@@ -28,6 +31,26 @@ let inline matchAll (predicate: byte -> bool) (seq: byte ReadOnlySequence) =
 
     while ok && reader.TryRead(&value) do
         ok <- predicate value
+
+    ok
+
+/// Reads bytes up to the next SP or HTAB and advances past the complete contiguous separator run.
+/// Returns false if no separator is present.
+let inline tryReadToWhitespace (seq: byte ReadOnlySequence outref, reader: byte SequenceReader byref) =
+    let ok = reader.TryReadToAny(&seq, SpaceBytes.Span, advancePastDelimiter = false)
+
+    if ok then
+        do ignore <| reader.AdvancePastAny(SpaceBytes.Span)
+
+    ok
+
+/// Reads bytes up to the next LF, consumes it, and excludes an immediately preceding CR from the result.
+/// Accepts either LF or CRLF and returns false if neither is present.
+let inline tryReadToLineBreak (seq: byte ReadOnlySequence outref, reader: byte SequenceReader byref) =
+    let ok = reader.TryReadTo(&seq, '\n'B, advancePastDelimiter = true)
+    
+    if ok && not seq.IsEmpty && seq.Slice(seq.Length - 1L).FirstSpan[0] = '\r'B then
+        seq <- seq.Slice(0L, seq.Length - 1L)
 
     ok
 
