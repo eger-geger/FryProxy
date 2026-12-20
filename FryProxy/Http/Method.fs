@@ -16,5 +16,5 @@ let tryParse (seq: byte ReadOnlySequence) : HttpMethod voption =
     else
         let raw = NativePtr.stackalloc<char> (int seq.Length)
         let chars = Span<char>(NativePtr.toVoidPtr raw, int seq.Length)
-        do Tokens.collectCharsTo chars seq
+        do Tokens.copyCharsTo chars seq
         ValueSome <| HttpMethod.Parse chars

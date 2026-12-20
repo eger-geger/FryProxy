@@ -12,6 +12,14 @@ let HTAB = '\t'
 [<Literal>]
 let CRLF = "\r\n"
 
+/// Parses an ASCII decimal digit (`DIGIT`), as defined by RFC 9110 Section 5.6.1, to its numeric value.
+/// Returns `ValueNone` if the byte is not an ASCII digit.
+let inline parseDigit (value: byte) : byte voption =
+    if value >= '0'B && value <= '9'B then
+        ValueSome(value - '0'B)
+    else
+        ValueNone
+
 /// Returns whether every byte in the sequence satisfies the predicate.
 let inline matchAll (predicate: byte -> bool) (seq: byte ReadOnlySequence) =
     let mutable reader = SequenceReader(seq)
@@ -24,7 +32,7 @@ let inline matchAll (predicate: byte -> bool) (seq: byte ReadOnlySequence) =
     ok
 
 /// Copies each byte to its corresponding character in a destination span of equal length.
-let collectCharsTo (chars: char Span) (seq: byte ReadOnlySequence) =
+let copyCharsTo (chars: char Span) (seq: byte ReadOnlySequence) =
     if int64 chars.Length <> seq.Length then
         invalidArg (nameof chars) "Destination span length must match the sequence length."
 
@@ -38,27 +46,24 @@ let collectCharsTo (chars: char Span) (seq: byte ReadOnlySequence) =
 
 /// Returns whether a byte is an HTTP token character (`tchar`) as defined by RFC 9110 Section 5.6.2.
 let inline isTokenChar (value: byte) =
-    let value = int value
-
-    (value >= int '0' && value <= int '9')
-    || (value >= int 'A' && value <= int 'Z')
-    || (value >= int 'a' && value <= int 'z')
-    || value = int '!'
-    || value = int '#'
-    || value = int '$'
-    || value = int '%'
-    || value = int '&'
-    || value = int '\''
-    || value = int '*'
-    || value = int '+'
-    || value = int '-'
-    || value = int '.'
-    || value = int '^'
-    || value = int '_'
-    || value = int '`'
-    || value = int '|'
-    || value = int '~'
-
+    (value >= '0'B && value <= '9'B)
+    || (value >= 'A'B && value <= 'Z'B)
+    || (value >= 'a'B && value <= 'z'B)
+    || value = '!'B
+    || value = '#'B
+    || value = '$'B
+    || value = '%'B
+    || value = '&'B
+    || value = '\''B
+    || value = '*'B
+    || value = '+'B
+    || value = '-'B
+    || value = '.'B
+    || value = '^'B
+    || value = '_'B
+    || value = '`'B
+    || value = '|'B
+    || value = '~'B
 
 /// Returns whether every byte in the sequence is an HTTP token character (`tchar`) as defined by RFC 9110 Section 5.6.2.
 /// An empty sequence returns true.

@@ -20,7 +20,7 @@ let inline private tryDecode (seq: byte ReadOnlySequence) =
     elif not (isRequestTargetSequence seq) then
         Error HttpStatusCode.BadRequest
     else
-        Ok <| String.Create(int seq.Length, seq, Tokens.collectCharsTo)
+        Ok <| String.Create(int seq.Length, seq, Tokens.copyCharsTo)
 
 let tryParse (method: HttpMethod) (seq: byte ReadOnlySequence) : Result<string, HttpStatusCode> =
     match tryDecode seq with
