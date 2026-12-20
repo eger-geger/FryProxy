@@ -4,7 +4,6 @@ open System.Buffers
 open System.Text
 open NUnit.Framework
 open FryProxy.Http
-open FsUnitTyped
 
 let private ascii (value: string) = Encoding.ASCII.GetBytes value
 

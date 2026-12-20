@@ -24,9 +24,7 @@ let validHeaders =
             tc [ "POST google.com HTTP/1.1"; "" ] <||| ("POST", "google.com", "1.1")
             <| List.empty
 
-        yield
-            tc [ "GET \t  / HTTP/1.1"; "" ] <||| ("GET", "/", "1.1")
-            <| List.empty
+        yield tc [ "GET \t  / HTTP/1.1"; "" ] <||| ("GET", "/", "1.1") <| List.empty
 
         yield
             tc [ "GET / HTTP/1.1"; "Accept: application/json"; "" ] <||| ("GET", "/", "1.1")
@@ -105,7 +103,9 @@ let testFails (lines: seq<string>) =
     use stream = new MemoryStream(bytes)
     let buffer = StreamPipe.Borrow(stream) :> IConnection
 
-    Parse.requestHeader |> Parser.run buffer.Reader |> shouldThrowAsync<ParseError>.From
+    Parse.requestHeader
+    |> Parser.run buffer.Reader
+    |> shouldThrowAsync<ParseError>.From
 
 [<TestCase("\r\n")>]
 [<TestCase(" \t\r\n")>]
@@ -117,10 +117,9 @@ let testEmptyLineAcceptsWhitespace (line: string) =
     Parser.run buffer.Reader Parse.emptyLine
 
 [<Test>]
-let testEmptyLineRejectsNonWhitespace() =
+let testEmptyLineRejectsNonWhitespace () =
     let bytes = Encoding.ASCII.GetBytes("x\r\n")
-    
+
     use buffer = new StreamPipe(new MemoryStream(bytes))
 
     Parse.emptyLine |> Parser.run buffer.Reader |> shouldThrowAsync<ParseError>.From
-

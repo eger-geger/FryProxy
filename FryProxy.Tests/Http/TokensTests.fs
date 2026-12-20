@@ -21,8 +21,7 @@ let private parseDigitCases =
       tc "non-ASCII byte" 0x80uy ValueNone ]
 
 [<TestCaseSource(nameof parseDigitCases)>]
-let testParseDigit (value: byte) =
-    Tokens.parseDigit value
+let testParseDigit (value: byte) = Tokens.parseDigit value
 
 let private tokenSequenceCases =
     let tc name (bytes: byte array) (expected: bool) =
@@ -47,9 +46,9 @@ let testIsTokenSequence (bytes: byte array) =
 
 [<TestCase("", ExpectedResult = true)>]
 [<TestCase(" ", ExpectedResult = true)>]
+[<TestCase("text", ExpectedResult = false)>]
 [<TestCase("\t\n\v\f\r", ExpectedResult = true)>]
 [<TestCase(" \t\n\v\f\r ", ExpectedResult = true)>]
-[<TestCase("text", ExpectedResult = false)>]
 [<TestCase(" \ttext\r\n", ExpectedResult = false)>]
 let testIsBlank (input: string) =
     Tokens.isBlank (ReadOnlySequence(ascii input))

@@ -4,14 +4,13 @@ open System
 open System.Buffers
 open System.Net.Http
 open FryProxy.Http
-open FsUnitTyped
 open NUnit.Framework
 
 let ascii (value: string) = Text.Encoding.ASCII.GetBytes value
 
 let private parseCases =
     let tc name (bytes: byte array) (expected: HttpMethod voption) =
-        TestCaseData(bytes, expected).SetName(name)
+        TestCaseData(bytes).Returns(expected).SetName(name)
 
     let pass name value expected =
         tc name (ascii value) (ValueSome expected)
@@ -30,5 +29,5 @@ let private parseCases =
       fail "method longer than 64 bytes" (Array.create 65 65uy) ]
 
 [<TestCaseSource(nameof parseCases)>]
-let testTryParse (bytes: byte array) (expectedMethod: HttpMethod voption) =
-    Method.tryParse (ReadOnlySequence(bytes)) |> shouldEqual expectedMethod
+let testTryParse (bytes: byte array) =
+    Method.tryParse (ReadOnlySequence(bytes))

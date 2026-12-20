@@ -6,12 +6,11 @@ open System.Net
 open System.Net.Http
 open NUnit.Framework
 open FryProxy.Http
-open FsUnitTyped
 
 
 let private parseCases =
     let tc name (method: HttpMethod) (target: byte array) (expected: Result<string, HttpStatusCode>) =
-        TestCaseData(method, ReadOnlySequence(target), expected).SetName(name)
+        TestCaseData(method, ReadOnlySequence(target)).Returns(expected).SetName(name)
 
     let badRequest name method target =
         tc name method target (Error HttpStatusCode.BadRequest)
@@ -42,5 +41,4 @@ let private parseCases =
       tc "target over maximum size" HttpMethod.Get (ascii tooLongTarget) (Error HttpStatusCode.RequestUriTooLong) ]
 
 [<TestCaseSource(nameof parseCases)>]
-let testTryParse (method: HttpMethod, target: ReadOnlySequence<byte>, expected: Result<string, HttpStatusCode>) =
-    RequestTarget.tryParse method target |> shouldEqual expected
+let testTryParse (method: HttpMethod) (target: ReadOnlySequence<byte>) = RequestTarget.tryParse method target

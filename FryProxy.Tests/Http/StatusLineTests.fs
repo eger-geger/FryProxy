@@ -9,7 +9,6 @@ open NUnit.Framework
 open FryProxy.Http
 open FryProxy.IO
 open FryProxy.IO.BufferedParser
-open FsUnitTyped
 
 let private ascii (value: string) = Encoding.ASCII.GetBytes value
 
@@ -64,24 +63,28 @@ let private tryParseCases =
 let testTryParse (bytes: byte array) =
     StatusLine.tryParse (ReadOnlySequence bytes)
 
-[<TestCase("HTTP/1.1 200 OK\r\n", "1.1", 200, "OK")>]
-[<TestCase("HTTP/1.0 404 Not Found\n", "1.0", 404, "Not Found")>]
-let testParseStatusLine (input: string) (version: string) (code: int) (reason: string) =
+let private parseStatusLineCases =
+    [ TestCaseData("HTTP/1.1 200 OK\r\n")
+          .Returns({ Version = Version(1, 1); Code = 200us; Reason = "OK" })
+          .SetName("CRLF status line")
+      TestCaseData("HTTP/1.0 404 Not Found\n")
+          .Returns({ Version = Version(1, 0); Code = 404us; Reason = "Not Found" })
+          .SetName("LF status line") ]
+
+[<TestCaseSource(nameof parseStatusLineCases)>]
+let testParseStatusLine (input: string) =
     task {
         use stream = new MemoryStream(ascii input, false)
         let connection = StreamPipe.Borrow(stream) :> IConnection
 
-        let expected =
-            { Version = Version.Parse version; Code = uint16 code; Reason = reason }
-
-        let! actual = Parser.run connection.Reader Parse.statusLine
-
-        return actual |> shouldEqual expected
+        return! Parser.run connection.Reader Parse.statusLine
     }
 
-[<TestCase(200, "OK")>]
-[<TestCase(404, "Not Found")>]
-let testCreateDefault (code: int) (reason: string) =
-    StatusLine.createDefault (uint16 code)
-    |> shouldEqual
-    <| { Version = Version(1, 1); Code = uint16 code; Reason = reason }
+let private createDefaultCases =
+    [ TestCaseData(200us).Returns({ Version = Version(1, 1); Code = 200us; Reason = "OK" }).SetName("200 OK")
+      TestCaseData(404us)
+          .Returns({ Version = Version(1, 1); Code = 404us; Reason = "Not Found" })
+          .SetName("404 Not Found") ]
+
+[<TestCaseSource(nameof createDefaultCases)>]
+let testCreateDefault (code: uint16) = StatusLine.createDefault code

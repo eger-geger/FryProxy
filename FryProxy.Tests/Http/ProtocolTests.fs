@@ -3,14 +3,13 @@
 open System
 open System.Buffers
 open FryProxy.Http
-open FsUnitTyped
 open NUnit.Framework
 
 let ascii (str: string) = Text.Encoding.ASCII.GetBytes str
 
 let private decodeCases =
     let tc name (bytes: byte array) (expected: Version voption) =
-        TestCaseData(ReadOnlySequence(bytes), expected).SetName(name)
+        TestCaseData(ReadOnlySequence(bytes)).Returns(expected).SetName(name)
 
     let pass (name: string) (value: string) (expected: Version) =
         tc name (ascii value) (ValueSome expected)
@@ -34,12 +33,11 @@ let private decodeCases =
       fail "non-ASCII version byte" [| byte '1'; byte '.'; 255uy |] ]
 
 [<TestCaseSource(nameof decodeCases)>]
-let testTryDecode (bytes: ReadOnlySequence<byte>) (expected: Version voption) =
-    Protocol.tryDecode bytes |> shouldEqual expected
+let testTryDecode (bytes: ReadOnlySequence<byte>) = Protocol.tryDecode bytes
 
 let private parseCases =
     let tc name (bytes: byte array) (expected: Version voption) =
-        TestCaseData(ReadOnlySequence(bytes), expected).SetName(name)
+        TestCaseData(ReadOnlySequence(bytes)).Returns(expected).SetName(name)
 
     let pass (name: string) (value: string) (expected: Version) =
         tc name (Text.Encoding.ASCII.GetBytes value) (ValueSome expected)
@@ -64,5 +62,4 @@ let private parseCases =
       fail "trailing protocol byte" "HTTP/1.1 " ]
 
 [<TestCaseSource(nameof parseCases)>]
-let testTryParse (bytes: ReadOnlySequence<byte>) (expected: Version voption) =
-    Protocol.tryParse bytes |> shouldEqual expected
+let testTryParse (bytes: ReadOnlySequence<byte>) = Protocol.tryParse bytes

@@ -9,7 +9,6 @@ open System.Text
 open System.Threading
 open FryProxy.Http
 open FryProxy.IO
-open FryProxy.Extension
 open FryProxy.IO.BufferedParser
 open FryProxy.Tests.Constraints
 

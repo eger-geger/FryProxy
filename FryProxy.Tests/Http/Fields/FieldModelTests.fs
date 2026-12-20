@@ -11,7 +11,7 @@ let dropConnectionCases =
             match dropIndex with
             | Some i ->
                 let popped =
-                    List.item i fields |> Connection.FromField |> Option.map(fun f -> (f, i))
+                    List.item i fields |> Connection.FromField |> Option.map (fun f -> (f, i))
 
                 popped, List.removeAt i fields
             | None -> Option<Connection * int>.None, fields

@@ -1,6 +1,5 @@
 namespace FryProxy.Tests.Http
 
-open System
 open System.Buffers
 open System.Text
 open FryProxy.Http

@@ -4,14 +4,13 @@ open System
 open System.Buffers
 open System.Net.Http
 open System.Text
+open FsUnit
 open NUnit.Framework
 open FryProxy.Http
-open FsUnit
-open FsUnitTyped
 
 let private parseCases =
     let tc name (bytes: byte array) (expected: RequestLine voption) =
-        TestCaseData(bytes, expected).SetName(name)
+        TestCaseData(bytes).Returns(expected).SetName(name)
 
     let ascii (line: string) = Encoding.ASCII.GetBytes line
 
@@ -45,27 +44,29 @@ let private parseCases =
       fail "trailing bytes" "GET / HTTP/1.1\r\nextra" ]
 
 [<TestCaseSource(nameof parseCases)>]
-let testTryParse (bytes: byte array) (expected: RequestLine voption) =
-    RequestLine.tryParse (ReadOnlySequence(bytes)) |> shouldEqual expected
+let testTryParse (bytes: byte array) =
+    RequestLine.tryParse (ReadOnlySequence(bytes))
 
-[<TestCase("GET / HTTP/1.0", "GET", "/", "1.0")>]
-[<TestCase("OPTIONS * HTTP/1.1", "OPTIONS", "*", "1.1")>]
-[<TestCase("POST /checkout/ HTTP/1.1", "POST", "/checkout/", "1.1")>]
-[<TestCase("CONNECT google.com:80 HTTP/1.1", "CONNECT", "google.com:80", "1.1")>]
-[<TestCase("DELETE http://google.com HTTP/1.1", "DELETE", "http://google.com", "1.1")>]
-[<TestCase("HEAD google.com/search?q=hello+world HTTP/1.1", "HEAD", "google.com/search?q=hello+world", "1.1")>]
-let testEncode (line: string) (methodName: string) (target: string) (version: string) =
+[<TestCase("GET", "/", "1.0", ExpectedResult = "GET / HTTP/1.0")>]
+[<TestCase("OPTIONS", "*", "1.1", ExpectedResult = "OPTIONS * HTTP/1.1")>]
+[<TestCase("POST", "/checkout/", "1.1", ExpectedResult = "POST /checkout/ HTTP/1.1")>]
+[<TestCase("CONNECT", "google.com:80", "1.1", ExpectedResult = "CONNECT google.com:80 HTTP/1.1")>]
+[<TestCase("DELETE", "http://google.com", "1.1", ExpectedResult = "DELETE http://google.com HTTP/1.1")>]
+[<TestCase("HEAD",
+           "google.com/search?q=hello+world",
+           "1.1",
+           ExpectedResult = "HEAD google.com/search?q=hello+world HTTP/1.1")>]
+let testEncode (methodName: string) (target: string) (version: string) =
     RequestLine.create (Version.Parse version) (HttpMethod.Parse methodName) target
     |> StartLine.encode
-    |> shouldEqual line
 
 let private invalidArguments =
     seq {
-        yield TestCaseData(Version(1, 1), HttpMethod.Get, null, typeof<ArgumentNullException>)
-        yield TestCaseData(null, HttpMethod.Get, "http://gexample.com", typeof<ArgumentNullException>)
+        yield TestCaseData(Version(1, 1), HttpMethod.Get, null)
+        yield TestCaseData(null, HttpMethod.Get, "http://gexample.com")
     }
 
 [<TestCaseSource(nameof invalidArguments)>]
-let testCreateFailure (version: Version) (method: HttpMethod) (uri: string) (errorType: Type) =
+let testCreateFailure (version: Version) (method: HttpMethod) (uri: string) =
     (fun () -> RequestLine.create version method uri)
-    |> should throw errorType
+    |> should throw typeof<ArgumentNullException>
