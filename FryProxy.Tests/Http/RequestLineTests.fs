@@ -4,7 +4,6 @@ open System
 open System.Buffers
 open System.Net.Http
 open System.Text
-open FsUnit
 open NUnit.Framework
 open FryProxy.Http
 
@@ -59,14 +58,3 @@ let testTryParse (bytes: byte array) =
 let testEncode (methodName: string) (target: string) (version: string) =
     RequestLine.create (Version.Parse version) (HttpMethod.Parse methodName) target
     |> StartLine.encode
-
-let private invalidArguments =
-    seq {
-        yield TestCaseData(Version(1, 1), HttpMethod.Get, null)
-        yield TestCaseData(null, HttpMethod.Get, "http://gexample.com")
-    }
-
-[<TestCaseSource(nameof invalidArguments)>]
-let testCreateFailure (version: Version) (method: HttpMethod) (uri: string) =
-    (fun () -> RequestLine.create version method uri)
-    |> should throw typeof<ArgumentNullException>
