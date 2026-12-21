@@ -50,6 +50,7 @@
         <Compile Include="Http\ProtocolTests.fs" />
         <Compile Include="Http\ReasonPhraseTests.fs" />
         <Compile Include="Http\StatusLineTests.fs"/>
+        <Compile Include="Http\ChunkHeaderTests.fs" />
         <Compile Include="Http\FieldTests.fs" />
         <Compile Include="Http\ParseHeaderTests.fs" />
         <Compile Include="Http\ResolveTargetTests.fs" />

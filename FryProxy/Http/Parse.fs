@@ -9,7 +9,8 @@ open FryProxy.IO.BufferedParser
 open Microsoft.FSharp.Core
 
 /// Parser of UTF8 encoded line terminated with a line break (included).
-let utf8Line = Parser.decodeThrough '\n'B (fun bytes -> Encoding.UTF8.GetString(&bytes))
+let utf8Line =
+    Parser.decodeThrough '\n'B (fun bytes -> Encoding.UTF8.GetString(&bytes))
 
 
 /// Consume a decoded value.
@@ -82,7 +83,10 @@ let requestHeader: RequestHeader Parser = parseHeader requestLine
 let responseHeader: ResponseHeader Parser = parseHeader statusLine
 
 /// Consume chunk size and list of extensions preceding its content.
-let chunkHeader: ChunkHeader Parser = decodeLine ChunkHeader.tryDecode
+let chunkHeader: ChunkHeader Parser =
+    Parser.decodeThrough '\n'B (ChunkHeader.tryParse >> voption.toOption)
+    |> Parser.flatmap id
+    |> Parser.commit
 
 /// Consume single HTTP chunk.
 let chunk: Chunk Parser =

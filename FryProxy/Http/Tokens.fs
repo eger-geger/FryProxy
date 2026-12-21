@@ -36,6 +36,18 @@ let inline parseDigit (value: byte) : byte voption =
     else
         ValueNone
 
+/// Parses an ASCII hexadecimal digit (`HEXDIG`), as defined by RFC 9112 Section 7.1.1, to its numeric value.
+/// Returns `ValueNone` if the byte is not an ASCII hexadecimal digit.
+let inline tryParseHexDigit (value: byte) : byte voption =
+    if value >= '0'B && value <= '9'B then
+        ValueSome(value - '0'B)
+    elif value >= 'A'B && value <= 'F'B then
+        ValueSome(value - 'A'B + 10uy)
+    elif value >= 'a'B && value <= 'f'B then
+        ValueSome(value - 'a'B + 10uy)
+    else
+        ValueNone
+
 /// Returns whether every byte in the sequence satisfies the predicate.
 let inline matchAll (predicate: byte -> bool) (seq: byte ReadOnlySequence) =
     let mutable reader = SequenceReader(seq)
@@ -46,6 +58,21 @@ let inline matchAll (predicate: byte -> bool) (seq: byte ReadOnlySequence) =
         ok <- predicate value
 
     ok
+
+/// Returns a slice of the sequence with all trailing bytes matching the predicate removed.
+let inline trimSuffix ([<InlineIfLambda>] predicate: byte -> bool) (seq: byte ReadOnlySequence) =
+    let mutable length = seq.Length
+    let mutable trimming = true
+
+    while trimming && length > 0L do
+        let lastByte = seq.Slice(length - 1L, 1L).FirstSpan[0]
+
+        if predicate lastByte then
+            length <- length - 1L
+        else
+            trimming <- false
+
+    seq.Slice(0L, length)
 
 /// Reads bytes up to the next SP or HTAB and advances past the complete contiguous separator run.
 /// Returns false if no separator is present.

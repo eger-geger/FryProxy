@@ -23,6 +23,28 @@ let private parseDigitCases =
 [<TestCaseSource(nameof parseDigitCases)>]
 let testParseDigit (value: byte) = Tokens.parseDigit value
 
+let private parseHexDigitCases =
+    let tc name (value: byte) (expected: byte voption) =
+        TestCaseData(value).Returns(expected).SetName(name)
+
+    [ tc "zero hexadecimal digit" '0'B (ValueSome 0uy)
+      tc "nine hexadecimal digit" '9'B (ValueSome 9uy)
+      tc "middle uppercase hexadecimal digit" 'B'B (ValueSome 11uy)
+      tc "maximum uppercase hexadecimal digit" 'F'B (ValueSome 15uy)
+      tc "minimum lowercase hexadecimal digit" 'a'B (ValueSome 10uy)
+      tc "maximum lowercase hexadecimal digit" 'f'B (ValueSome 15uy)
+
+      tc "byte below decimal digit range" '/'B ValueNone
+      tc "byte above decimal digit range" ':'B ValueNone
+      tc "byte below uppercase hexadecimal range" '@'B ValueNone
+      tc "byte above uppercase hexadecimal range" 'G'B ValueNone
+      tc "byte below lowercase hexadecimal range" '`'B ValueNone
+      tc "byte above lowercase hexadecimal range" 'g'B ValueNone
+      tc "non-ASCII hexadecimal byte" 0x80uy ValueNone ]
+
+[<TestCaseSource(nameof parseHexDigitCases)>]
+let testTryParseHexDigit (value: byte) = Tokens.tryParseHexDigit value
+
 let private tokenSequenceCases =
     let tc name (bytes: byte array) (expected: bool) =
         TestCaseData(bytes).Returns(expected).SetName(name)
@@ -43,6 +65,17 @@ let private tokenSequenceCases =
 [<TestCaseSource(nameof tokenSequenceCases)>]
 let testIsTokenSequence (bytes: byte array) =
     Tokens.isTokenSequence (ReadOnlySequence bytes)
+
+[<TestCase("", ExpectedResult = "")>]
+[<TestCase(" ", ExpectedResult = "")>]
+[<TestCase("\t \t", ExpectedResult = "")>]
+[<TestCase("text", ExpectedResult = "text")>]
+[<TestCase("text \t ", ExpectedResult = "text")>]
+[<TestCase(" text \t", ExpectedResult = " text")>]
+[<TestCase("text\r\n", ExpectedResult = "text\r\n")>]
+let testTrimSuffix (input: string) =
+    Tokens.trimSuffix (fun v -> v = ' 'B || v = '\t'B) (ReadOnlySequence(ascii input))
+    |> fun result -> Encoding.ASCII.GetString(result.ToArray())
 
 [<TestCase("", ExpectedResult = true)>]
 [<TestCase(" ", ExpectedResult = true)>]
