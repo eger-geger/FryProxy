@@ -3,11 +3,11 @@ module FryProxy.Tests.Http2.ParseTests
 open System
 open System.IO
 open System.IO.Pipelines
+open System.Threading.Tasks
 open FryProxy.Http2
 open FryProxy.Http2.Frames
 open FryProxy.IO
 open FryProxy.IO.BufferedParser
-open FryProxy.Tests.Constraints
 open NUnit.Framework
 open FsUnit
 
@@ -345,7 +345,7 @@ let testParseDataFrame bytes header padLen body =
         | { Header = h; Body = Data fb } ->
             h |> should equal header
             fb.PadLength |> should equal padLen
-            
+
             let! data = fb.Data.ReadAsync()
             data |> should equal body
         | _ -> failwith "Expected DATA frame"
@@ -522,9 +522,15 @@ let frameParserFailCases =
     }
 
 [<TestCaseSource(nameof frameParserFailCases)>]
-let testParseFrameFails (maxSize: uint32) (expectedEx: Type) (bytes: byte[]) =
-    use stream = new MemoryStream(bytes, false)
-    ThrowAsync(expectedEx).From(Parser.runS (Parse.frame maxSize) stream)
+let testParseFrameFails (maxSize: uint32) (expectedEx: Type) (bytes: byte[]) : Task =
+    let parseTask () : Task =
+        task {
+            use stream = new MemoryStream(bytes, false)
+            let! _ = Parser.runS (Parse.frame maxSize) stream
+            return ()
+        }
+
+    Assert.ThrowsAsync(expectedEx, parseTask)
 
 let httpVersionSuccessCases =
     seq {
@@ -598,7 +604,12 @@ let testPeekHttpVersionDoesNotConsumeBytes () =
 [<TestCase("INVALID / HTTP/1.1\r\n")>]
 [<TestCase("FOO / HTTP/1.1\r\n")>]
 [<TestCase("12345")>]
-let testPeekHttpVersionFailsOnUnknownMethod (raw: string) =
+let testPeekHttpVersionFailsOnUnknownMethod (raw: string) : Task =
     let bytes = System.Text.Encoding.ASCII.GetBytes(raw)
-    use stream = new MemoryStream(bytes, false)
-    Parser.runS Parse.httpVersion stream |> shouldThrowAsync<ParseError>.From
+
+    Assert.ThrowsAsync<ParseError>(fun () ->
+        task {
+            use stream = new MemoryStream(bytes, false)
+            let! _ = Parser.runS Parse.httpVersion stream
+            return ()
+        })

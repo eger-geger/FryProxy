@@ -7,9 +7,9 @@ open System.Net.Sockets
 open System.Text
 
 open System.Threading
+open System.Threading.Tasks
 open FryProxy.IO
 open FryProxy.IO.BufferedParser
-open FryProxy.Tests.Constraints
 
 open FsUnit
 open NUnit.Framework
@@ -17,9 +17,10 @@ open NUnit.Framework
 [<CancelAfter(5000)>]
 [<Parallelizable(ParallelScope.Fixtures)>]
 type ParsersTests() =
-    
-    let utf8line = Parser.decodeThrough '\n'B (fun seq -> UTF8Encoding.UTF8.GetString(&seq))
-    
+
+    let utf8line =
+        Parser.decodeThrough '\n'B (fun seq -> UTF8Encoding.UTF8.GetString(&seq))
+
     let listener = new TcpListener(IPAddress.Loopback, 0)
 
     let lines =
@@ -33,12 +34,11 @@ type ParsersTests() =
     let newConnection () =
         let socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
         socket.Connect(listener.LocalEndpoint)
-        StreamPipe.Borrow(new NetworkStream(socket, true)) :> IConnection
+        StreamPipe.Transfer(new NetworkStream(socket, true))
 
     let wordCount (str: string) = str.Trim().Split().Length
 
-    let parseWordCount: BufferedParser.Parser<_> =
-        utf8line |> Parser.map wordCount
+    let parseWordCount: BufferedParser.Parser<_> = utf8line |> Parser.map wordCount
 
     let sentenceParser =
         bufferedParser {
@@ -94,20 +94,22 @@ type ParsersTests() =
     [<Test>]
     member _.testUnit() =
         task {
-            let! one = (Parser.unit 1) |> Parser.run (newConnection ()).Reader
+            use cnx = newConnection ()
+
+            let! one = (Parser.unit 1) |> Parser.run cnx.Reader
 
             one |> should equal 1
         }
 
     [<Test>]
     member _.testParseBuffer() =
-        let buff = newConnection ()
-
         task {
-            let! firstLine = Parser.run buff.Reader utf8line
-            let! secondLine = Parser.run buff.Reader utf8line
-            let! thirdLine = Parser.run buff.Reader utf8line
-            let! blankLine = Parser.run buff.Reader utf8line
+            use cnx = newConnection ()
+
+            let! firstLine = Parser.run cnx.Reader utf8line
+            let! secondLine = Parser.run cnx.Reader utf8line
+            let! thirdLine = Parser.run cnx.Reader utf8line
+            let! blankLine = Parser.run cnx.Reader utf8line
 
             firstLine |> should equal (lines.Head + "\n")
             secondLine |> should equal (lines[1] + "\n")
@@ -118,11 +120,11 @@ type ParsersTests() =
 
     [<Test>]
     member _.testEagerParser() =
-        let buff = newConnection ()
-
         task {
-            let! sentences = Parser.run buff.Reader (Parser.eager sentenceParser)
-            let! blankLine = Parser.run buff.Reader utf8line
+            use cnx = newConnection ()
+
+            let! sentences = Parser.run cnx.Reader (Parser.eager sentenceParser)
+            let! blankLine = Parser.run cnx.Reader utf8line
 
             sentences |> should equal (lines[..2] |> List.map addNewLine)
             blankLine |> should equal (lines[3] + "\n")
@@ -137,18 +139,20 @@ type ParsersTests() =
 
 
     [<Test>]
-    member _.testParserFail() =
-        let rb = newConnection ()
+    member _.testParserFail() : Task =
+        let failed = Parser.failed "Fail" |> Parser.map ((+) 1)
 
-        Parser.failed "Fail"
-        |> Parser.map ((+) 1)
-        |> Parser.run rb.Reader
-        |> shouldThrowAsync<ParseError>.From
+        Assert.ThrowsAsync<ParseError>(fun () ->
+            task {
+                use cnx = newConnection ()
+                let! _ = Parser.run cnx.Reader failed
+                return ()
+            })
 
     [<Test>]
     member _.testUnfoldEmitsStateAndResult(ct: CancellationToken) =
         task {
-            let cnx = newConnection ()
+            use cnx = newConnection ()
 
             let! stream = Parser.unfold (takeHeadN 2) |> Parser.run cnx.Reader
             let! results = stream.ToListAsync(ct)
@@ -160,7 +164,7 @@ type ParsersTests() =
     [<Test>]
     member _.testAsyncEnumSelect(ct: CancellationToken) =
         task {
-            let cnx = newConnection ()
+            use cnx = newConnection ()
 
             let! stream =
                 Parser.unfold (takeHeadN 2)

@@ -8,8 +8,6 @@ open System.Threading.Tasks
 open FryProxy.IO
 open FryProxy.Extension
 
-open FryProxy.Tests.Constraints
-
 open FsUnit
 open Microsoft.FSharp.Collections
 open NUnit.Framework
@@ -41,40 +39,46 @@ type SlowStream(buff: byte array, timeout) =
 
 
 [<Test>]
-let testAsyncReadTimeout () =
-    task {
-        let buff = Memory(Array.zeroCreate 10)
-        use ts = new AsyncTimeoutDecorator(new SlowStream())
+let testAsyncReadTimeout () : Task =
+    let buff = Memory(Array.zeroCreate 10)
 
-        ts.ReadAsync(buff) |> shouldThrowAsync<ReadTimeoutException>.From
-    }
-
-[<Test>]
-let testAsyncWriteTimeout () =
-    task {
-        let buff = ReadOnlyMemory(Array.zeroCreate 10)
-        use ts = new AsyncTimeoutDecorator(new SlowStream())
-
-        ts.WriteAsync(buff) |> shouldThrowAsync<WriteTimeoutException>.From
-    }
+    Assert.ThrowsAsync<ReadTimeoutException>(fun () ->
+        task {
+            use ts = new AsyncTimeoutDecorator(new SlowStream())
+            let! _ = ts.ReadAsync(buff)
+            return ()
+        })
 
 [<Test>]
-let testCopyFromReadTimeout () =
-    task {
-        use src = new AsyncTimeoutDecorator(new SlowStream())
-        use dst = new MemoryStream(Array.zeroCreate 20)
+let testAsyncWriteTimeout () : Task =
+    let buff = ReadOnlyMemory(Array.zeroCreate 10)
 
-        src.CopyToAsync(dst) |> shouldThrowAsync<ReadTimeoutException>.From
-    }
+    Assert.ThrowsAsync<WriteTimeoutException>(fun () ->
+        task {
+            use ts = new AsyncTimeoutDecorator(new SlowStream())
+            do! ts.WriteAsync(buff)
+            return ()
+        })
 
 [<Test>]
-let testCopyToWriteTimeout () =
-    task {
-        use dst = new AsyncTimeoutDecorator(new SlowStream())
-        use src = new MemoryStream(Array.zeroCreate 10)
+let testCopyFromReadTimeout () : Task =
+    Assert.ThrowsAsync<ReadTimeoutException>(fun () ->
+        task {
+            use src = new AsyncTimeoutDecorator(new SlowStream())
+            use dst = new MemoryStream(Array.zeroCreate 20)
+            do! src.CopyToAsync(dst)
+            return ()
+        })
 
-        src.CopyToAsync(dst) |> shouldThrowAsync<WriteTimeoutException>.From
-    }
+[<Test>]
+let testCopyToWriteTimeout () : Task =
+    Assert.ThrowsAsync<WriteTimeoutException>(fun () ->
+        task {
+            use dst = new AsyncTimeoutDecorator(new SlowStream())
+            use src = new MemoryStream(Array.zeroCreate 10)
+            do! src.CopyToAsync(dst)
+            return ()
+        })
 
 [<Test>]
 let testReadWrite () =

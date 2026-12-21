@@ -2,9 +2,9 @@ module FryProxy.Tests.IO.ParserTests
 
 open System
 open System.IO
+open System.Threading.Tasks
 open FryProxy.IO
 open FryProxy.IO.BufferedParser
-open FryProxy.Tests.Constraints
 open FsUnit
 open NUnit.Framework
 
@@ -31,15 +31,16 @@ let ``parser discard zero bytes is no-op`` () =
     }
 
 [<Test>]
-let ``parser discard fails on uncommitted offset`` () =
-    task {
-        let source = [| 1uy; 2uy; 3uy; 4uy |]
-        let stream = new MemoryStream(source, false)
-        let rb = StreamPipe.Borrow(stream) :> IConnection
-        // pickByte consumes 1 byte but doesn't commit, leaving offset > 0
-        let result = Parser.bind (fun _ -> Parser.discard 2UL) Parser.pickByte |> Parser.run rb.Reader
-        result |> shouldThrowAsync<ParseError>.From
-    }
+let ``parser discard fails on uncommitted offset`` () : Task =
+    let source = [| 1uy; 2uy; 3uy; 4uy |]
+
+    Assert.ThrowsAsync<ParseError>(fun () ->
+        task {
+            use cnx = StreamPipe.Borrow(new MemoryStream(source, false))
+            // pickByte consumes 1 byte but doesn't commit, leaving offset > 0
+            let! _ = Parser.bind (fun _ -> Parser.discard 2UL) Parser.pickByte |> Parser.run cnx.Reader
+            return ()
+        })
 
 [<Test>]
 let ``parser discard after commit works`` () =

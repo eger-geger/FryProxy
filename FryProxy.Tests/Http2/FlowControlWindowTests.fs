@@ -5,7 +5,6 @@ open System.Linq
 open System.Threading
 open System.Threading.Tasks
 open FryProxy.Http2
-open FryProxy.Tests.Constraints
 open FsUnit
 open NUnit.Framework
 
@@ -254,7 +253,7 @@ let ``SliceAsync yields multiple slices when window is exhausted`` (cancel: Canc
     }
 
 [<Test; CancelAfter(5000)>]
-let ``SliceAsync cancels during wait`` (cancel: CancellationToken) =
+let ``SliceAsync cancels during wait`` (cancel: CancellationToken) : Task =
     task {
         let window = FlowControlWindow(5)
         let mem = ReadOnlyMemory<byte> [| 1uy .. 10uy |]
@@ -270,7 +269,7 @@ let ``SliceAsync cancels during wait`` (cancel: CancellationToken) =
         do! Task.Delay(50)
         cts.Cancel()
 
-        ThrowAsync(typeof<TaskCanceledException>).From second
+        let! _ = Assert.ThrowsAsync<TaskCanceledException>(fun () -> second.AsTask() :> Task)
 
         do! enum.DisposeAsync()
     }

@@ -4,10 +4,10 @@ open System
 open System.IO
 open System.Text
 open System.Net.Http
+open System.Threading.Tasks
 open FryProxy.Http
 open FryProxy.IO
 open FryProxy.IO.BufferedParser
-open FryProxy.Tests.Constraints
 open NUnit.Framework
 
 let validHeaders =
@@ -97,15 +97,16 @@ let invalidHeader: string list seq =
     }
 
 [<TestCaseSource(nameof invalidHeader)>]
-let testFails (lines: seq<string>) =
+let testFails (lines: seq<string>) : Task =
     let bytes = String.Join(Tokens.CRLF, lines) |> Encoding.ASCII.GetBytes
 
-    use stream = new MemoryStream(bytes)
-    let buffer = StreamPipe.Borrow(stream) :> IConnection
-
-    Parse.requestHeader
-    |> Parser.run buffer.Reader
-    |> shouldThrowAsync<ParseError>.From
+    Assert.ThrowsAsync<ParseError>(fun () ->
+        task {
+            use stream = new MemoryStream(bytes)
+            let buffer = StreamPipe.Borrow(stream) :> IConnection
+            let! _ = Parser.run buffer.Reader Parse.requestHeader
+            return ()
+        })
 
 [<TestCase("\r\n")>]
 [<TestCase(" \t\r\n")>]
@@ -117,9 +118,12 @@ let testEmptyLineAcceptsWhitespace (line: string) =
     Parser.run buffer.Reader Parse.emptyLine
 
 [<Test>]
-let testEmptyLineRejectsNonWhitespace () =
+let testEmptyLineRejectsNonWhitespace () : Task =
     let bytes = Encoding.ASCII.GetBytes("x\r\n")
 
-    use buffer = new StreamPipe(new MemoryStream(bytes))
-
-    Parse.emptyLine |> Parser.run buffer.Reader |> shouldThrowAsync<ParseError>.From
+    Assert.ThrowsAsync<ParseError>(fun () ->
+        task {
+            use buffer = new StreamPipe(new MemoryStream(bytes))
+            let! _ = Parser.run buffer.Reader Parse.emptyLine
+            return ()
+        })
