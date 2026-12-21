@@ -7,7 +7,6 @@ open System.Net.Sockets
 open System.Text
 
 open System.Threading
-open FryProxy.Http
 open FryProxy.IO
 open FryProxy.IO.BufferedParser
 open FryProxy.Tests.Constraints
@@ -18,7 +17,9 @@ open NUnit.Framework
 [<CancelAfter(5000)>]
 [<Parallelizable(ParallelScope.Fixtures)>]
 type ParsersTests() =
-
+    
+    let utf8line = Parser.decodeThrough '\n'B (fun seq -> UTF8Encoding.UTF8.GetString(&seq))
+    
     let listener = new TcpListener(IPAddress.Loopback, 0)
 
     let lines =
@@ -29,7 +30,7 @@ type ParsersTests() =
 
     let addNewLine s = s + "\n"
 
-    let bufferedStream () =
+    let newConnection () =
         let socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
         socket.Connect(listener.LocalEndpoint)
         StreamPipe.Borrow(new NetworkStream(socket, true)) :> IConnection
@@ -37,11 +38,11 @@ type ParsersTests() =
     let wordCount (str: string) = str.Trim().Split().Length
 
     let parseWordCount: BufferedParser.Parser<_> =
-        Parse.utf8Line |> Parser.map wordCount
+        utf8line |> Parser.map wordCount
 
     let sentenceParser =
         bufferedParser {
-            let! line = Parse.utf8Line
+            let! line = utf8line
 
             if not (String.IsNullOrWhiteSpace line) then
                 return line
@@ -56,7 +57,7 @@ type ParsersTests() =
             Parser.unit ValueNone
         else
             bufferedParser {
-                let! line = Parse.utf8Line |> Parser.commit
+                let! line = utf8line |> Parser.commit
                 return ValueSome struct (acc', line)
             }
 
@@ -93,20 +94,20 @@ type ParsersTests() =
     [<Test>]
     member _.testUnit() =
         task {
-            let! one = (Parser.unit 1) |> Parser.run (bufferedStream ()).Reader
+            let! one = (Parser.unit 1) |> Parser.run (newConnection ()).Reader
 
             one |> should equal 1
         }
 
     [<Test>]
     member _.testParseBuffer() =
-        let buff = bufferedStream ()
+        let buff = newConnection ()
 
         task {
-            let! firstLine = Parser.run buff.Reader Parse.utf8Line
-            let! secondLine = Parser.run buff.Reader Parse.utf8Line
-            let! thirdLine = Parser.run buff.Reader Parse.utf8Line
-            let! blankLine = Parser.run buff.Reader Parse.utf8Line
+            let! firstLine = Parser.run buff.Reader utf8line
+            let! secondLine = Parser.run buff.Reader utf8line
+            let! thirdLine = Parser.run buff.Reader utf8line
+            let! blankLine = Parser.run buff.Reader utf8line
 
             firstLine |> should equal (lines.Head + "\n")
             secondLine |> should equal (lines[1] + "\n")
@@ -117,11 +118,11 @@ type ParsersTests() =
 
     [<Test>]
     member _.testEagerParser() =
-        let buff = bufferedStream ()
+        let buff = newConnection ()
 
         task {
             let! sentences = Parser.run buff.Reader (Parser.eager sentenceParser)
-            let! blankLine = Parser.run buff.Reader Parse.utf8Line
+            let! blankLine = Parser.run buff.Reader utf8line
 
             sentences |> should equal (lines[..2] |> List.map addNewLine)
             blankLine |> should equal (lines[3] + "\n")
@@ -130,14 +131,14 @@ type ParsersTests() =
     [<Test>]
     member _.testMap() =
         task {
-            let! wc = parseWordCount |> Parser.run (bufferedStream ()).Reader
+            let! wc = parseWordCount |> Parser.run (newConnection ()).Reader
             wc |> should equal (lines[0] |> wordCount)
         }
 
 
     [<Test>]
     member _.testParserFail() =
-        let rb = bufferedStream ()
+        let rb = newConnection ()
 
         Parser.failed "Fail"
         |> Parser.map ((+) 1)
@@ -147,9 +148,9 @@ type ParsersTests() =
     [<Test>]
     member _.testUnfoldEmitsStateAndResult(ct: CancellationToken) =
         task {
-            let buff = bufferedStream ()
+            let cnx = newConnection ()
 
-            let! stream = Parser.unfold (takeHeadN 2) |> Parser.run buff.Reader
+            let! stream = Parser.unfold (takeHeadN 2) |> Parser.run cnx.Reader
             let! results = stream.ToListAsync(ct)
 
             results |> should equal
@@ -159,12 +160,12 @@ type ParsersTests() =
     [<Test>]
     member _.testAsyncEnumSelect(ct: CancellationToken) =
         task {
-            let buff = bufferedStream ()
+            let cnx = newConnection ()
 
             let! stream =
                 Parser.unfold (takeHeadN 2)
                 |> Parser.map _.Select(fun struct (s, r) -> $"%d{s}:%s{r.Trim()}")
-                |> Parser.run buff.Reader
+                |> Parser.run cnx.Reader
 
             let! results = stream.ToListAsync(ct)
 
