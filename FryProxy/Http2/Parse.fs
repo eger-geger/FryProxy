@@ -49,8 +49,8 @@ let connectionPreface: Parser<bool> =
             Parser.unit false)
     |> Parser.commit
 
-let frameHeader: Parser<FrameHeader> =
-    Parser.decodeExactly 9u (fun buff -> FrameHeader.decode (buff.ToArray().AsSpan()))
+let frameHeader: FrameHeader Parser =
+    Parser.decodeExactly 9u FrameHeader.decode
 
 let inline paddingAndBodySize (fh: FrameHeader) : (struct (byte * uint)) Parser =
     let padded = FrameHeader.hasFlag FrameFlags.PADDED fh
@@ -140,7 +140,7 @@ let inline private decodeSettingsFrame (fh: FrameHeader) (buf: ReadOnlySequence<
     if fh.Length % 6u <> 0u then
         raise (FrameSizeError($"SETTINGS frame length {fh.Length} is not a multiple of 6"))
     else
-        SettingsBody.decode (buf.Slice(0L, int64 fh.Length).ToArray().AsSpan())
+        SettingsBody.decode (buf.Slice(0L, int64 fh.Length))
         |> ValueOption.defaultWith (fun () -> raise (FrameSizeError "Invalid SETTINGS frame payload"))
 
 let settingsFrame (fh: FrameHeader) : SettingsBody Parser =

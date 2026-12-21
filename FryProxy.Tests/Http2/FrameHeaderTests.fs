@@ -8,6 +8,24 @@ open NUnit.Framework
 
 #nowarn 3391
 
+let private decodeCases =
+    [ TestCaseData([| 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy |])
+          .Returns({ Length = 0u; Type = FrameType.DATA; Flags = 0uy; StreamId = 0u })
+          .SetName("zero-length data frame")
+          
+      TestCaseData([| 0x01uy; 0x02uy; 0x03uy; 0x00uy; 0x05uy; 0x80uy; 0x00uy; 0x00uy; 0x07uy |])
+          .Returns({ Length = 0x010203u; Type = FrameType.DATA; Flags = 0x05uy; StreamId = 7u })
+          .SetName("reserved stream identifier bit is ignored")
+          
+      TestCaseData([| 0xFFuy; 0xFFuy; 0xFFuy; 0x01uy; 0x04uy; 0x7Fuy; 0xFFuy; 0xFFuy; 0xFFuy |])
+          .Returns(
+              { Length = 0xFFFFFFu
+                Type = FrameType.HEADERS
+                Flags = 0x04uy
+                StreamId = 0x7FFFFFFFu }
+          )
+          .SetName("maximum length and stream identifier") ]
+
 [<Test>]
 let testFrameTypeSize () =
     sizeof<FrameBody> |> should equal 8
@@ -22,7 +40,12 @@ let testEncodeDecode () =
 
     FrameHeader.encode fh memOwner.Memory.Span |> should equal 9
 
-    FrameHeader.decode (memOwner.Memory.Span.Slice(0, 9)) |> should equal fh
+    FrameHeader.decode (ReadOnlySequence<byte>(memOwner.Memory.Slice(0, 9)))
+    |> should equal fh
+
+[<TestCaseSource(nameof decodeCases)>]
+let testDecodeSequence (bytes: byte array) =
+    FrameHeader.decode (ReadOnlySequence bytes)
 
 [<TestCase(FrameType.PING, 0uy, 1u, 8u, "PING { #1[8] }")>]
 [<TestCase(FrameType.PING, 1uy, 1u, 8u, "PING { #1[8] ACK }")>]
@@ -39,7 +62,7 @@ let testEncodeDecode () =
 [<TestCase(FrameType.RST_STREAM, 2uy, 1u, 4u, "RST_STREAM { #1[4] 0x02 }")>]
 let testFormat (frameType: FrameType) (flags: byte) (streamId: uint32) (length: uint32) (expected: string) =
     let fh = { Type = frameType; Flags = flags; StreamId = streamId; Length = length }
-    
+
     FrameHeader.format fh |> should equal expected
     fh.ToString() |> should equal expected
     $"%A{fh}" |> should equal expected

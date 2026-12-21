@@ -1,7 +1,7 @@
 ﻿namespace FryProxy.Http2.Frames
 
 open System
-open System.Buffers.Binary
+open System.Buffers
 open System.Diagnostics
 
 type SettingType =
@@ -80,23 +80,26 @@ module Setting =
     let inline maxHeaderListSize (value: uint32) =
         { Type = SettingType.MAX_HEADER_LIST_SIZE; Value = value }
 
-    /// Decodes a single 6-byte setting pair from the HTTP/2 wire format.
+    /// Decodes one exact 6-byte setting pair from the HTTP/2 wire format (RFC 9113 Section 6.5.1).
     ///
     /// Each setting consists of a 16-bit identifier (big-endian) followed by a 32-bit value (big-endian).
-    /// Returns `ValueNone` when the span is not exactly 6 bytes or when the identifier does not correspond
+    /// Returns `ValueNone` when the sequence is not exactly 6 bytes or when the identifier does not correspond
     /// to a recognized `SettingType` (0x01–0x06).
-    let decode (buf: byte ReadOnlySpan) =
-        if buf.Length <> 6 then
+    let decode (buf: byte ReadOnlySequence) : Setting voption =
+        if buf.Length <> 6L then
             ValueNone
         else
-            let settingType: SettingType =
-                BinaryPrimitives.ReadUInt16BigEndian(buf.Slice(0, 2))
-                |> LanguagePrimitives.EnumOfValue
+            let mutable reader = SequenceReader(buf)
+            let mutable id = 0s
+            let mutable value = 0
 
-            if Enum.IsDefined settingType then
-                ValueSome
-                    { Type = settingType
-                      Value = BinaryPrimitives.ReadUInt32BigEndian(buf.Slice(2, 4)) }
+            if reader.TryReadBigEndian(&id) && reader.TryReadBigEndian(&value) then
+                let settingType: SettingType = uint16 id |> LanguagePrimitives.EnumOfValue
+
+                if Enum.IsDefined settingType then
+                    ValueSome { Type = settingType; Value = uint32 value }
+                else
+                    ValueNone
             else
                 ValueNone
 
@@ -114,30 +117,26 @@ type SettingsBody =
 
 module SettingsBody =
 
-    /// Recursively decodes consecutive 6-byte setting pairs from the span, building an immutable list.
-    /// Per RFC 7540 §6.5.2, unrecognized settings are silently ignored and discarded.
-    /// Only a span length not divisible by 6 will cause the entire decode to fail.
-    [<TailCall>]
-    let rec private decodeLoop (buf: byte ReadOnlySpan) offset acc : SettingsBody voption =
-        if offset >= buf.Length then
-            ValueSome { Settings = List.rev acc }
-        else
-            let acc' =
-                Setting.decode (buf.Slice(offset, 6))
-                |> ValueOption.map (fun s -> s :: acc)
-                |> ValueOption.defaultValue acc
-
-            decodeLoop buf (offset + 6) acc'
-
-    /// Decodes a SETTINGS frame payload into a `SettingsBody`.
+    /// Decodes a SETTINGS frame payload into a `SettingsBody` as defined by RFC 9113 Section 6.5.2.
     ///
-    /// The span must contain a multiple of 6 bytes, with each 6-byte chunk representing
-    /// one setting pair. Returns `ValueNone` when the span length is not a multiple of 6.
-    /// Per RFC 7540 §6.5.2, unrecognized setting identifiers are silently ignored and discarded,
+    /// The sequence must contain a multiple of 6 bytes, with each 6-byte chunk representing
+    /// one setting pair. Returns `ValueNone` when the sequence length is not a multiple of 6.
+    /// Unrecognized setting identifiers are silently ignored and discarded,
     /// so a frame containing unknown settings will still succeed with only the recognized settings.
-    /// An empty span (length 0) is valid and produces an empty settings list.
-    let decode (buf: byte ReadOnlySpan) : SettingsBody voption =
-        if buf.Length % 6 <> 0 then
+    /// An empty sequence is valid and produces an empty settings list.
+    let decode (buf: byte ReadOnlySequence) : SettingsBody voption =
+        if buf.Length % 6L <> 0L then
             ValueNone
         else
-            decodeLoop buf 0 []
+            let mutable reader = SequenceReader(buf)
+            let mutable settings = []
+
+            while not reader.End do
+                let settingBytes = reader.UnreadSequence.Slice(0L, 6L)
+                reader.Advance(6L)
+
+                match Setting.decode settingBytes with
+                | ValueSome setting -> settings <- setting :: settings
+                | ValueNone -> ()
+
+            ValueSome { Settings = List.rev settings }

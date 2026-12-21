@@ -1,6 +1,7 @@
 ﻿namespace rec FryProxy.Http2
 
 open System
+open System.Buffers
 open System.Diagnostics
 
 /// Initial 9 octets of every stream carrying stream metadata.
@@ -28,12 +29,15 @@ module FrameHeader =
     [<Literal>]
     let StreamIdMask = 0x7fffffffu
 
-    let rec private decodeNum (buf: byte ReadOnlySpan) n acc =
-        if n = 0 then
-            acc
-        else
-            let acc' = uint32 (buf[0]) + (acc <<< 8)
-            decodeNum (buf.Slice(1)) (n - 1) acc'
+    let private decodeNum (bytes: byte ReadOnlySequence) =
+        let mutable reader = SequenceReader(bytes)
+        let mutable acc = 0u
+        let mutable value = 0uy
+
+        while reader.TryRead(&value) do
+            acc <- uint32 value + (acc <<< 8)
+
+        acc
 
     let rec private encodeNum (buf: byte Span) num len =
         if len = 0 then
@@ -46,11 +50,19 @@ module FrameHeader =
 
     let encodeFrameType = LanguagePrimitives.EnumToValue<FrameType, byte>
 
-    let decode (buf: byte ReadOnlySpan) =
-        { Length = decodeNum buf 3 0u
-          Type = decodeFrameType buf[3]
-          Flags = buf[4]
-          StreamId = StreamIdMask &&& decodeNum (buf.Slice(5)) 4 0u }
+    /// Decodes the first nine octets of a frame header as defined by RFC 9113 Section 4.1.
+    /// The sequence must contain at least nine octets; the reserved bit in the stream identifier is ignored.
+    let decode (seq: byte ReadOnlySequence) =
+        if seq.Length < 9L then
+            invalidArg (nameof seq) "A frame header must contain at least 9 octets."
+        
+        let frameType = seq.Slice(3L, 1L).FirstSpan[0]
+        let streamId = decodeNum (seq.Slice(5L, 4L))
+
+        { Length = decodeNum <| seq.Slice(0L, 3L)
+          Type = decodeFrameType frameType
+          Flags = seq.Slice(4L, 1L).FirstSpan[0]
+          StreamId = StreamIdMask &&& streamId }
 
 
     let encode (fh: FrameHeader) (buf: byte Span) =
