@@ -2,6 +2,9 @@
 
 open System
 open System.Buffers
+open System.Buffers.Text
+open System.IO.Pipelines
+open System.Text
 
 [<Struct>]
 type ChunkHeader = { Size: uint64; Extensions: string list }
@@ -14,6 +17,36 @@ module ChunkHeader =
 
     /// Convert chunk size and extensions to string.
     let encode { Size = size; Extensions = ext } : string = String.Join(';', $"{size:X}" :: ext)
+
+    let inline private binarySize (header: ChunkHeader) =
+        header.Extensions
+        |> List.fold
+            (fun acc ext ->
+                let size = Encoding.UTF8.GetByteCount ext
+
+                if size > Int32.MaxValue - acc - 1 then
+                    invalidArg (nameof header) "Encoded chunk header is too large."
+                else
+                    acc + size + 1)
+            18
+
+    /// Encode chunk size and extensions into the pipe writer, followed by a line break.
+    let encodeToPipe (header: ChunkHeader) (pw: PipeWriter) =
+        let span = pw.GetSpan(binarySize header)
+        let mutable offset = 0
+
+        let _ = Utf8Formatter.TryFormat(header.Size, span, &offset, StandardFormat('X'))
+
+        for extension in header.Extensions do
+            span[offset] <- ';'B
+            offset <- offset + 1
+            offset <- offset + Encoding.UTF8.GetBytes(extension, span.Slice(offset))
+
+        span[offset] <- '\r'B
+        span[offset + 1] <- '\n'B
+        offset <- offset + 2
+
+        pw.Advance(offset)
 
     /// Reads through the next `;`, trimming BWS on both sides of that delimiter as allowed by RFC 9112 Section 7.1.1.
     /// If no delimiter remains, returns and consumes the complete remaining sequence without trimming it.

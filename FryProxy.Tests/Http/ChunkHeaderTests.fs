@@ -1,7 +1,9 @@
 ﻿module FryProxy.Tests.Http.ChunkHeaderTests
 
+open System
 open System.Buffers
 open System.IO
+open System.IO.Pipelines
 open System.Text
 open NUnit.Framework
 open FryProxy.Http
@@ -17,7 +19,7 @@ let private decodeSizeCases =
     [ tc "zero chunk size" "0" (ValueSome 0UL)
       tc "uppercase hexadecimal chunk size" "F" (ValueSome 15UL)
       tc "mixed-case hexadecimal chunk size" "aF" (ValueSome 175UL)
-      tc "maximum uint64 chunk size" "FFFFFFFFFFFFFFFF" (ValueSome System.UInt64.MaxValue)
+      tc "maximum uint64 chunk size" "FFFFFFFFFFFFFFFF" (ValueSome UInt64.MaxValue)
       tc "empty chunk size" "" ValueNone
       tc "non-hexadecimal chunk size" "G" ValueNone
       tc "non-hexadecimal byte after valid digit" "1G" ValueNone
@@ -38,12 +40,12 @@ let private tryParseCases =
 
     [ pass "zero chunk size with CRLF" "0\r\n" 0UL []
       pass "mixed-case hexadecimal size with LF" "aF\n" 175UL []
-      pass "maximum uint64 chunk size" "FFFFFFFFFFFFFFFF\n" System.UInt64.MaxValue []
+      pass "maximum uint64 chunk size" "FFFFFFFFFFFFFFFF\n" UInt64.MaxValue []
       pass "extension name without value" "5;flag\r\n" 5UL [ "flag" ]
       pass "multiple token extensions" "5;name=value;flag\n" 5UL [ "name=value"; "flag" ]
       pass "whitespace before extension delimiters" "5 \t;flag \t;name=value\n" 5UL [ "flag"; "name=value" ]
       pass "empty quoted extension value" "1;note=\"\"\n" 1UL [ "note=\"\"" ]
-      
+
       pass "whitespace and quoted semicolon with escaped quote"
       <|| ("5 \t; \tname \t= \tvalue \t; note=\"a;b\\\"c\"\r\n", 5UL)
       <| [ "name \t= \tvalue"; "note=\"a;b\\\"c\"" ]
@@ -73,6 +75,30 @@ let testEncodeParsedHeader (line: string) =
     ChunkHeader.tryParse (ReadOnlySequence(ascii line))
     |> ValueOption.get
     |> ChunkHeader.encode
+
+let private encodeToPipeCases =
+    let tc name (header: ChunkHeader) (expected: string) =
+        TestCaseData(header, expected).SetName(name)
+
+    [ tc "zero size without extensions" { Size = 0UL; Extensions = [] } "0\r\n"
+      tc "hexadecimal size with one extension" { Size = 175UL; Extensions = [ "name=value" ] } "AF;name=value\r\n"
+      
+      tc "maximum size with multiple UTF-8 extensions"
+      <| { Size = UInt64.MaxValue; Extensions = [ "name=value"; "label=café" ] }
+      <| "FFFFFFFFFFFFFFFF;name=value;label=café\r\n" ]
+
+[<TestCaseSource(nameof encodeToPipeCases)>]
+let testEncodeToPipe (header: ChunkHeader) (expected: string) =
+    task {
+        use stream = new MemoryStream()
+        let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+
+        ChunkHeader.encodeToPipe header writer
+        let! _ = writer.FlushAsync()
+
+        writer.Complete()
+        Assert.That(Encoding.UTF8.GetString(stream.ToArray()), Is.EqualTo(expected))
+    }
 
 let private parseChunkHeaderCases =
     [ TestCaseData("5;name=value\r\n")
