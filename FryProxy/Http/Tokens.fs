@@ -13,6 +13,8 @@ let HTAB = '\t'
 [<Literal>]
 let CRLF = "\r\n"
 
+let LineBreak = ReadOnlyMemory "\r\n"B
+
 let SpaceBytes = ReadOnlyMemory [| ' 'B; '\t'B |]
 
 let BlankBytes = ReadOnlyMemory [| ' 'B; '\t'B; '\n'B; '\v'B; '\f'B; '\r'B |]

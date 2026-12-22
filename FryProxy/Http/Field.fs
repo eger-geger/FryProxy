@@ -2,6 +2,7 @@ namespace FryProxy.Http
 
 open System
 open System.Buffers
+open System.IO.Pipelines
 open Microsoft.FSharp.Core
 open System.Text
 
@@ -17,8 +18,8 @@ module Field =
     /// Split comma-separated field values.
     let splitValues (value: string) =
         value.Split [| ',' |]
-        |> Array.map(_.Trim())
-        |> Array.filter(String.IsNullOrWhiteSpace >> not)
+        |> Array.map _.Trim()
+        |> Array.filter (String.IsNullOrWhiteSpace >> not)
         |> Array.toList
 
     /// Join multiple field values via comma.
@@ -28,7 +29,7 @@ module Field =
     let tryFoldedLine (line: byte ReadOnlySequence) =
         let mutable reader = SequenceReader(line)
         let mutable first = 0uy
-        
+
         if reader.TryRead(&first) && (first = ' 'B || first = '\t'B) then
             Some(Encoding.UTF8.GetString(&line).Trim())
         else
@@ -56,17 +57,42 @@ module Field =
 
     /// Attempt to find HTTP header by name.
     let tryFind name (headers: Field list) =
-        headers |> List.tryFind(fun h -> h.Name = name)
+        headers |> List.tryFind (fun h -> h.Name = name)
 
     /// Add or update a field in a list.
     let upsert (fn: Field Option -> Field Option) fields =
         let tryUpdate (i, f) =
-            Some(f) |> fn |> Option.map(fun f' -> (i, f'))
+            Some(f) |> fn |> Option.map (fun f' -> (i, f'))
 
         match fields |> List.indexed |> List.tryPick tryUpdate with
         | Some(i, fld) -> List.updateAt i fld fields
-        | None -> fn None |> Option.map(fun f -> f :: fields) |> Option.defaultValue fields
+        | None -> fn None |> Option.map (fun f -> f :: fields) |> Option.defaultValue fields
 
+    /// Encode an HTTP field and its line break into the pipe writer buffer without flushing.
+    let inline encodeToPipe (field: Field) (pw: PipeWriter) =
+        let nameSize = Encoding.UTF8.GetByteCount field.Name
+        let valueSize = Encoding.UTF8.GetByteCount field.Value
+
+        if valueSize > Int32.MaxValue - nameSize - 4 then
+            invalidArg (nameof field) "Encoded field is too large."
+
+        let span = pw.GetSpan(nameSize + valueSize + 4)
+        let mutable offset = Encoding.UTF8.GetBytes(field.Name, span)
+
+        span[offset] <- ':'B
+        span[offset + 1] <- ' 'B
+        offset <- offset + 2
+        offset <- offset + Encoding.UTF8.GetBytes(field.Value, span.Slice(offset))
+        span[offset] <- '\r'B
+        span[offset + 1] <- '\n'B
+
+        pw.Advance(offset + 2)
+
+    let inline encodeListToPipe (fields: Field List) pw =
+        for field in fields do
+            encodeToPipe field pw
+
+        pw.Write(Tokens.LineBreak.Span)
 
 type Field with
 

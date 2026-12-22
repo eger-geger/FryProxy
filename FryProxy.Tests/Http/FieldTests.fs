@@ -1,11 +1,64 @@
 namespace FryProxy.Tests.Http
 
 open System.Buffers
+open System.IO
+open System.IO.Pipelines
 open System.Text
 open FryProxy.Http
 open NUnit.Framework
 
 type FieldTests() =
+
+    static member private encodeToPipeCases =
+        let tc name (field: Field) (expected: string) =
+            TestCaseData(field).Returns(expected).SetName(name)
+
+        [ tc "empty field value" { Name = "X-Empty"; Value = "" } "X-Empty: \r\n"
+          tc "plain field value" { Name = "Content-Length"; Value = "123" } "Content-Length: 123\r\n"
+          tc "UTF-8 field value" { Name = "X-Label"; Value = "café" } "X-Label: café\r\n" ]
+
+    [<TestCaseSource(nameof FieldTests.encodeToPipeCases)>]
+    member _.testEncodeToPipe(field: Field) =
+        task {
+            use stream = new MemoryStream()
+            let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+
+            Field.encodeToPipe field writer
+            Assert.That(stream.Length, Is.EqualTo(0L))
+
+            let! _ = writer.FlushAsync()
+
+            writer.Complete()
+
+            return Encoding.UTF8.GetString(stream.ToArray())
+        }
+
+    static member private encodeListToPipeCases =
+        let tc name (fields: Field list) (expected: string) =
+            TestCaseData(fields).Returns(expected).SetName(name)
+
+        [ tc "empty field list" [] "\r\n"
+          tc "single field" [ { Name = "Content-Length"; Value = "123" } ] "Content-Length: 123\r\n\r\n"
+          
+          tc "multiple fields including UTF-8 value"
+          <| [ { Name = "Host"; Value = "example.com" }
+               { Name = "X-Label"; Value = "café" } ]
+          <| "Host: example.com\r\nX-Label: café\r\n\r\n" ]
+
+    [<TestCaseSource(nameof FieldTests.encodeListToPipeCases)>]
+    member _.testEncodeListToPipe(fields: Field list) =
+        task {
+            use stream = new MemoryStream()
+            let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+
+            Field.encodeListToPipe fields writer
+            Assert.That(stream.Length, Is.EqualTo(0L))
+
+            let! _ = writer.FlushAsync()
+            writer.Complete()
+
+            return Encoding.UTF8.GetString(stream.ToArray())
+        }
 
     static member private decodeValueCases =
         let case (line: string) (values: string list) =
