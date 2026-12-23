@@ -9,7 +9,6 @@ open FryProxy
 open FryProxy.Http
 open FryProxy.Http.Fields
 open FryProxy.IO
-open FryProxy.Extension
 open FryProxy.IO.BufferedParser
 open FryProxy.Pipeline.Failures
 open FryProxy.Pipeline.RequestHandler
@@ -48,7 +47,8 @@ let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: ICon
                 with
                 | :? ParseError -> return ValueNone
                 | ReaderError(:? IOTimeoutException) -> return gatewayTimeout "reading 'Continue' line"
-                | ReaderError(:? IOException as err) -> return serviceUnavailable <| fmtFailure "reading 'Continue' line" err
+                | ReaderError(:? IOException as err) ->
+                    return serviceUnavailable <| fmtFailure "reading 'Continue' line" err
             }
 
         let transferBody (line: StatusLine) =
@@ -77,7 +77,7 @@ let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: ICon
 let writeRequestPlain (req: RequestMessage) (server: IConnection) =
     task {
         try
-            do! Message.write req server.Stream
+            do! Message.encodeToPipeAsync req server.Writer |> ValueTask.ignore<_>
         with
         | ParseError err -> return badRequest $"Malformed request body: {err}"
         | ReaderError(:? ReadTimeoutException) -> return requestTimeout "reading request body"
@@ -87,8 +87,7 @@ let writeRequestPlain (req: RequestMessage) (server: IConnection) =
     }
 
 /// Choose how to write a request depending on "Expect" header field value.
-let writeRequestResolvingExpectation (client: IConnection) (req: RequestMessage) (server: IConnection)
-    =
+let writeRequestResolvingExpectation (client: IConnection) (req: RequestMessage) (server: IConnection) =
     match TryFind<Expect> req.Header.Fields with
     | Some f when f.IsContinue -> writeRequestPrompt client req server
     | Some f -> pipelineFailure HttpStatusCode.ExpectationFailed $"Unsupported 'Expect' values: {f.Expect}"
@@ -167,7 +166,7 @@ let executePipelineIO (pipeline: 'ctx RequestHandler) (client: IConnection) =
 
     task {
         let! response, ctx = respond ()
-        do! Message.write response client.Stream
+        do! Message.encodeToPipeAsync response client.Writer |> ValueTask.ignore<_>
         return ctx
     }
 

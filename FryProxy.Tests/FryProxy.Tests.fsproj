@@ -57,6 +57,7 @@
         <Compile Include="Http\ResolveTargetTests.fs" />
         <Compile Include="Http\ParsersTests.fs" />
         <Compile Include="Http\MessageBodyTests.fs" />
+        <Compile Include="Http\MessageTests.fs" />
         <Compile Include="Http\ResponsesTests.fs" />
         <Compile Include="Http\Fields\FieldModelTests.fs" />
         <Compile Include="Http\Fields\ConnectionTests.fs" />

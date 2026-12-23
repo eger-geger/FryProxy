@@ -2,6 +2,7 @@
 
 open System.Net.Sockets
 open FryProxy.Http
+open FryProxy.IO
 open FryProxy.IO.BufferedParser
 
 /// Run HTTP request through proxy and return HTTP response.
@@ -10,9 +11,11 @@ let executeRequest ct (host: string, port) (request: RequestMessage) =
         let client = new TcpClient(AddressFamily.InterNetwork)
         do! client.ConnectAsync(host, port, ct)
 
-        let cs = client.GetStream()
-        do! Message.write request cs
-        let! resp = Parser.runS Parse.response cs
+        use cnx = StreamPipe.Borrow(client.GetStream())
+
+        do! Message.encodeToPipeAsync request cnx.Writer |> ValueTask.ignore<_>
+        
+        let! resp = Parser.run cnx.Reader Parse.response
 
         return resp, client
     }

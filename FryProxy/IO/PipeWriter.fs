@@ -7,7 +7,8 @@ open System.Threading.Tasks
 type WriterTask = PipeWriter -> FlushResult ValueTask
 
 module WriterTask =
-
+    
+    /// Executed encoding function on a temporary buffer and returns the result. Intended mainly for testing.
     let inline encode (encoder: PipeWriter -> unit) =
         task {
             use stream = new System.IO.MemoryStream()

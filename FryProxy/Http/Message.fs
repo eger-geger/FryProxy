@@ -3,6 +3,7 @@ namespace FryProxy.Http
 open System
 open System.Collections.Generic
 open System.IO
+open System.IO.Pipelines
 open System.Text
 open System.Threading
 open System.Threading.Tasks
@@ -137,6 +138,18 @@ module Message =
             do! wr.WriteLineAsync()
         }
 
+    /// Encode the start line, fields, and terminating empty line to a pipe writer without flushing it.
+    let encodeHeaderToPipe (header: 'a MessageHeader) (pw: PipeWriter) =
+        match box header.StartLine with
+        | :? RequestLine as line -> RequestLine.encodeToPipe line pw
+        | :? StatusLine as line -> StatusLine.encodeToPipe line pw
+        | _ -> invalidArg (nameof header) "Unsupported message start line type."
+
+        Field.encodeListToPipe header.Fields pw
+
+        do pw.Advance <| Tokens.encodeLineBreak (pw.GetSpan(2)) 0
+
+
     /// Write message body to a stream (writer).
     let inline writeBody body (wr: StreamWriter) =
         match body with
@@ -149,12 +162,20 @@ module Message =
             }
         | Chunked(chunks) -> writeChunks chunks wr |> ValueTask
 
-    /// Serialize complete message to stream.
-    let write { Header = header; Body = body } stream =
-        task {
-            use wr = writer stream
-            do! writeHeader header wr
-            do! writeBody body wr
+    /// Encode a message body to a pipe writer and return its final flush result.
+    let inline encodeBodyToPipeAsync body pw =
+        match body with
+        | Empty -> ValueTask.FromResult <| FlushResult()
+        | Sized content -> content.CopyToAsync pw
+        | Chunked(chunks) -> Chunk.encodeSequenceToPipeAsync chunks pw
+
+    /// Encode a complete message to a pipe writer, flushing the header before encoding the body.
+    /// Returns the final flush result and does not complete the writer.
+    let inline encodeToPipeAsync (message: 'a Message) =
+        pipeWriter {
+            do! encodeHeaderToPipe message.Header
+            do! _.FlushAsync()
+            return! encodeBodyToPipeAsync message.Body
         }
 
     /// Matches upfront known content of non-zero size
