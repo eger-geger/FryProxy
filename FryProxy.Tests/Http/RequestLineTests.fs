@@ -4,8 +4,9 @@ open System
 open System.Buffers
 open System.Net.Http
 open System.Text
-open NUnit.Framework
 open FryProxy.Http
+open FryProxy.IO
+open NUnit.Framework
 
 let private parseCases =
     let tc name (bytes: byte array) (expected: RequestLine voption) =
@@ -51,7 +52,33 @@ let testTryParse (bytes: byte array) =
 [<TestCase("POST", "/checkout/", "1.1", ExpectedResult = "POST /checkout/ HTTP/1.1")>]
 [<TestCase("CONNECT", "google.com:80", "1.1", ExpectedResult = "CONNECT google.com:80 HTTP/1.1")>]
 [<TestCase("DELETE", "http://google.com", "1.1", ExpectedResult = "DELETE http://google.com HTTP/1.1")>]
-[<TestCase("HEAD", "google.com/search?q=hello+world", "1.1", ExpectedResult = "HEAD google.com/search?q=hello+world HTTP/1.1")>]
+[<TestCase("HEAD",
+           "google.com/search?q=hello+world",
+           "1.1",
+           ExpectedResult = "HEAD google.com/search?q=hello+world HTTP/1.1")>]
 let testEncode (methodName: string) (target: string) (version: string) =
     RequestLine.create (Version.Parse version) (HttpMethod.Parse methodName) target
     |> StartLine.encode
+
+let private encodeToPipeCases =
+    let tc name (line: RequestLine) (expected: string) =
+        TestCaseData(line).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
+
+    [ tc "GET origin-form request"
+      <| RequestLine.create11 HttpMethod.Get "/"
+      <| "GET / HTTP/1.1\r\n"
+
+      tc "OPTIONS asterisk-form request"
+      <| RequestLine.create (Version(1, 0)) HttpMethod.Options "*"
+      <| "OPTIONS * HTTP/1.0\r\n"
+
+      tc "CONNECT authority-form request"
+      <| RequestLine.create11 HttpMethod.Connect "example.test:443"
+      <| "CONNECT example.test:443 HTTP/1.1\r\n"
+
+      tc "absolute-form request"
+      <| RequestLine.create11 HttpMethod.Get "http://example.test/items?q=one"
+      <| "GET http://example.test/items?q=one HTTP/1.1\r\n" ]
+
+[<TestCaseSource(nameof encodeToPipeCases)>]
+let testEncodeToPipe (line: RequestLine) = WriterTask.encode (RequestLine.encodeToPipe line)

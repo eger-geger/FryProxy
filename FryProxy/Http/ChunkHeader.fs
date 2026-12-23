@@ -42,9 +42,7 @@ module ChunkHeader =
             offset <- offset + 1
             offset <- offset + Encoding.UTF8.GetBytes(extension, span.Slice(offset))
 
-        span[offset] <- '\r'B
-        span[offset + 1] <- '\n'B
-        offset <- offset + 2
+        offset <- Tokens.encodeLineBreak span offset
 
         pw.Advance(offset)
 

@@ -19,6 +19,17 @@ let SpaceBytes = ReadOnlyMemory [| ' 'B; '\t'B |]
 
 let BlankBytes = ReadOnlyMemory [| ' 'B; '\t'B; '\n'B; '\v'B; '\f'B; '\r'B |]
 
+/// Writes an HTTP space byte to the destination and returns the next offset.
+let inline encodeSpace (destination: byte Span) offset =
+    destination[offset] <- ' 'B
+    offset + 1
+
+/// Writes an HTTP CRLF line break to the destination and returns the next offset.
+let inline encodeLineBreak (destination: byte Span) offset =
+    destination[offset] <- '\r'B
+    destination[offset + 1] <- '\n'B
+    offset + 2
+
 /// Returns whether the sequence is empty or contains only ASCII whitespace bytes (SP, HTAB, LF, VT, FF, or CR).
 let inline isBlank (seq: byte ReadOnlySequence) =
     let mutable reader = SequenceReader(seq)

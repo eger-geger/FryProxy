@@ -3,12 +3,13 @@ module FryProxy.Tests.Http.StatusLineProps
 open System
 open System.Buffers
 open System.IO
+open System.IO.Pipelines
 open System.Text
-open NUnit.Framework
-
 open FryProxy.Http
 open FryProxy.IO
 open FryProxy.IO.BufferedParser
+open FsUnit
+open NUnit.Framework
 
 let private ascii (value: string) = Encoding.ASCII.GetBytes value
 
@@ -88,3 +89,47 @@ let private createDefaultCases =
 
 [<TestCaseSource(nameof createDefaultCases)>]
 let testCreateDefault (code: uint16) = StatusLine.createDefault code
+
+let private encodeToPipeCases =
+    let tc name (line: StatusLine) (expected: string) =
+        TestCaseData(line).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
+
+    [ tc "HTTP/1.1 success status"
+      <| StatusLine.create (Version(1, 1)) 200us "OK"
+      <| "HTTP/1.1 200 OK\r\n"
+
+      tc "HTTP/1.0 not found status"
+      <| StatusLine.create (Version(1, 0)) 404us "Not Found"
+      <| "HTTP/1.0 404 Not Found\r\n"
+
+      tc "empty reason phrase"
+      <| StatusLine.create (Version(1, 1)) 204us ""
+      <| "HTTP/1.1 204 \r\n"
+
+      tc "custom status code and reason phrase"
+      <| StatusLine.create (Version(1, 1)) 599us "Network Connect Timeout"
+      <| "HTTP/1.1 599 Network Connect Timeout\r\n"
+
+      tc "minimum three-digit status code"
+      <| StatusLine.create (Version(1, 1)) 100us "Continue"
+      <| "HTTP/1.1 100 Continue\r\n"
+
+      tc "maximum three-digit status code"
+      <| StatusLine.create (Version(1, 1)) 999us "Custom"
+      <| "HTTP/1.1 999 Custom\r\n" ]
+
+[<TestCaseSource(nameof encodeToPipeCases)>]
+let testEncodeToPipe (line: StatusLine) = WriterTask.encode (StatusLine.encodeToPipe line)
+
+[<TestCase(99us)>]
+[<TestCase(1000us)>]
+let ``encodeToPipe rejects status codes that are not three digits`` (code: uint16) =
+    use stream = new MemoryStream()
+    let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+    let line = StatusLine.create (Version(1, 1)) code "Invalid"
+
+    try
+        (fun () -> StatusLine.encodeToPipe line writer)
+        |> should throw typeof<ArgumentException>
+    finally
+        writer.Complete()

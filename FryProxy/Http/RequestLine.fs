@@ -2,7 +2,9 @@ namespace FryProxy.Http
 
 open System
 open System.Buffers
+open System.IO.Pipelines
 open System.Net.Http
+open System.Text
 
 
 [<Struct>]
@@ -20,6 +22,32 @@ type RequestLine =
 
 [<RequireQualifiedAccess>]
 module RequestLine =
+
+    /// Encode a request line and its CRLF terminator into the pipe writer without flushing.
+    let encodeToPipe (line: RequestLine) (pw: PipeWriter) =
+        let methodSize = Encoding.UTF8.GetByteCount line.Method.Method
+        let targetSize = Encoding.UTF8.GetByteCount line.Target
+        
+        let size =
+            4L // Space and line break
+            + int64 methodSize
+            + int64 targetSize
+            + int64 Protocol.binaryVersionSize
+
+        if size > int64 Int32.MaxValue then
+            invalidArg (nameof line) "Encoded request line is too large."
+
+        let span = pw.GetSpan(int size)
+        let mutable offset = Encoding.UTF8.GetBytes(line.Method.Method, span)
+        offset <- Tokens.encodeSpace span offset
+
+        offset <- offset + Encoding.UTF8.GetBytes(line.Target, span.Slice(offset))
+        offset <- Tokens.encodeSpace span offset
+
+        offset <- offset + Protocol.encodeVersion line.Version (span.Slice(offset))
+        offset <- Tokens.encodeLineBreak span offset
+
+        pw.Advance(offset)
 
     /// Curried factory for RequestLine.
     let create version method uri =

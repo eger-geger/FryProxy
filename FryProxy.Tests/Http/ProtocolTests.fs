@@ -7,6 +7,17 @@ open NUnit.Framework
 
 let ascii (str: string) = Text.Encoding.ASCII.GetBytes str
 
+let private encodeCases =
+    [ TestCaseData(Protocol.Http10).Returns(ascii "HTTP/1.0")
+      TestCaseData(Protocol.Http2).Returns(ascii "HTTP/2.0") ]
+
+[<TestCaseSource(nameof encodeCases)>]
+let testEncodeVersion (version: Version) =
+    let destination = Array.zeroCreate<byte> Protocol.binaryVersionSize
+    Protocol.encodeVersion version (destination.AsSpan()) |> ignore
+    destination
+
+
 let private decodeCases =
     let tc name (bytes: byte array) (expected: Version voption) =
         TestCaseData(ReadOnlySequence(bytes)).Returns(expected).SetName(name)

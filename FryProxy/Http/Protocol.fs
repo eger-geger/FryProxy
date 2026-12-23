@@ -5,6 +5,18 @@ open System.Buffers
 
 let VersionPrefix = ReadOnlyMemory([| 'H'B; 'T'B; 'T'B; 'P'B; '/'B |])
 
+let binaryVersionSize = VersionPrefix.Length + 3
+
+let encodeVersion (version: Version) (destination: byte Span) =
+    do VersionPrefix.Span.CopyTo destination
+    
+    let offset = VersionPrefix.Length
+    destination[offset] <- '0'B + byte version.Major
+    destination[offset + 1] <- '.'B
+    destination[offset + 2] <- '0'B + byte version.Minor
+
+    offset + 3
+
 let Http10 = Version(1, 0)
 let Http11 = Version(1, 1)
 

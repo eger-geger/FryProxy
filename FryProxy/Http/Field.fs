@@ -80,14 +80,12 @@ module Field =
         let mutable offset = Encoding.UTF8.GetBytes(field.Name, span)
 
         span[offset] <- ':'B
-        span[offset + 1] <- ' 'B
-        offset <- offset + 2
+        offset <- Tokens.encodeSpace span (offset + 1)
         offset <- offset + Encoding.UTF8.GetBytes(field.Value, span.Slice(offset))
-        span[offset] <- '\r'B
-        span[offset + 1] <- '\n'B
+        offset <- Tokens.encodeLineBreak span offset
 
-        pw.Advance(offset + 2)
-    
+        pw.Advance(offset)
+
     /// Encode an HTTP field list into the pipe writer buffer without flushing.
     let inline encodeListToPipe (fields: Field List) pw =
         for field in fields do

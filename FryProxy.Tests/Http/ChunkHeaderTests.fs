@@ -3,7 +3,6 @@
 open System
 open System.Buffers
 open System.IO
-open System.IO.Pipelines
 open System.Text
 open NUnit.Framework
 open FryProxy.Http
@@ -78,7 +77,7 @@ let testEncodeParsedHeader (line: string) =
 
 let private encodeToPipeCases =
     let tc name (header: ChunkHeader) (expected: string) =
-        TestCaseData(header, expected).SetName(name)
+        TestCaseData(header).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
 
     [ tc "zero size without extensions" { Size = 0UL; Extensions = [] } "0\r\n"
       tc "hexadecimal size with one extension" { Size = 175UL; Extensions = [ "name=value" ] } "AF;name=value\r\n"
@@ -88,17 +87,7 @@ let private encodeToPipeCases =
       <| "FFFFFFFFFFFFFFFF;name=value;label=café\r\n" ]
 
 [<TestCaseSource(nameof encodeToPipeCases)>]
-let testEncodeToPipe (header: ChunkHeader) (expected: string) =
-    task {
-        use stream = new MemoryStream()
-        let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
-
-        ChunkHeader.encodeToPipe header writer
-        let! _ = writer.FlushAsync()
-
-        writer.Complete()
-        Assert.That(Encoding.UTF8.GetString(stream.ToArray()), Is.EqualTo(expected))
-    }
+let testEncodeToPipe (header: ChunkHeader) = WriterTask.encode (ChunkHeader.encodeToPipe header)
 
 let private parseChunkHeaderCases =
     [ TestCaseData("5;name=value\r\n")

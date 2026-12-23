@@ -8,6 +8,22 @@ type WriterTask = PipeWriter -> FlushResult ValueTask
 
 module WriterTask =
 
+    let inline encode (encoder: PipeWriter -> unit) =
+        task {
+            use stream = new System.IO.MemoryStream()
+            let writer = PipeWriter.Create(stream)
+
+            try
+                do encoder writer
+                let! _ = writer.FlushAsync()
+                ()
+            finally
+                do writer.Complete()
+
+            return stream.ToArray()
+        }
+
+
     /// Runs a synchronous encoder and flushes the bytes it staged in the pipe writer.
     let inline ofEncoder ([<InlineIfLambda>] encode: PipeWriter -> unit) (pw: PipeWriter) =
         encode pw
