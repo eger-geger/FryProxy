@@ -40,3 +40,16 @@ module Chunk =
 
             do! wr.WriteLineAsync()
         }
+
+    /// Encode a chunk to the pipe writer, including its header, body, and final line break.
+    let encodeToPipeAsync (chunk: Chunk) =
+        pipeWriter {
+            do! ChunkHeader.encodeToPipe chunk.Header
+
+            do!
+                match chunk.Body with
+                | Content bytes -> bytes.CopyToAsync
+                | Trailer fields -> WriterTask.ofEncoder <| Field.encodeListToPipe fields
+
+            return Tokens.LineBreak
+        }

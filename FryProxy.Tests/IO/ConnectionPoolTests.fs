@@ -3,6 +3,7 @@
 open System
 open System.Buffers
 open System.IO
+open System.IO.Pipelines
 open System.Linq
 open System.Net.Sockets
 open System.Threading.Tasks
@@ -71,8 +72,7 @@ let ``disposed lease reuses the established connection`` () =
         second.Id |> should equal first.Id
 
         let! result = second.Writer.WriteAsync(payload)
-        result.IsCanceled |> should equal false
-        result.IsCompleted |> should equal false
+        result |> should equal (FlushResult())
         
         let! size = Echo.readSize second.Stream
         size |> should equal payload.Length

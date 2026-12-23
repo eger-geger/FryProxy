@@ -131,7 +131,7 @@ let ``reader keeps unprocessed bytes when writer is cancelled while copying`` ()
         let! copied, flushResult = src.Reader.CopyToAsync(2UL, dst.Writer)
 
         copied |> should equal 2UL
-        flushResult.IsCanceled |> should equal true
+        flushResult |> should equal (FlushResult(true, false))
 
         let! result = src.Reader.ReadAsync()
         result.Buffer.ToArray() |> should equal [| 3uy; 4uy |]
@@ -171,7 +171,7 @@ let ``reader keeps unprocessed bytes when writer completes`` () =
         let! copied, flushResult = src.Reader.CopyToAsync(2UL, dst.Writer)
 
         copied |> should equal 2UL
-        flushResult.IsCompleted |> should equal true
+        flushResult |> should equal (FlushResult(false, true))
 
         let! readResult = src.Reader.ReadAsync()
         readResult.Buffer.ToArray() |> should equal [| 3uy |]

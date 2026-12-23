@@ -38,6 +38,7 @@
         <Compile Include="IO\Echo.fs" />
         <Compile Include="IO\ByteBufferTests.fs" />
         <Compile Include="IO\BufferSpanTests.fs" />
+        <Compile Include="IO\WriterTaskTests.fs" />
         <Compile Include="IO\ConnectionTests.fs" />
         <Compile Include="IO\ConnectionPoolTests.fs" />
         <Compile Include="IO\ParserTests.fs"/>
@@ -50,6 +51,7 @@
         <Compile Include="Http\ReasonPhraseTests.fs" />
         <Compile Include="Http\StatusLineTests.fs"/>
         <Compile Include="Http\ChunkHeaderTests.fs" />
+        <Compile Include="Http\ChunkTests.fs" />
         <Compile Include="Http\FieldTests.fs" />
         <Compile Include="Http\ParseHeaderTests.fs" />
         <Compile Include="Http\ResolveTargetTests.fs" />

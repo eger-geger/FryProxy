@@ -87,12 +87,11 @@ module Field =
         span[offset + 1] <- '\n'B
 
         pw.Advance(offset + 2)
-
+    
+    /// Encode an HTTP field list into the pipe writer buffer without flushing.
     let inline encodeListToPipe (fields: Field List) pw =
         for field in fields do
             encodeToPipe field pw
-
-        pw.Write(Tokens.LineBreak.Span)
 
 type Field with
 
