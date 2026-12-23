@@ -1,6 +1,7 @@
 ﻿module FryProxy.Tests.Http.ChunkTests
 
 open System
+open System.Buffers
 open System.IO
 open System.IO.Pipelines
 open System.Text
@@ -51,6 +52,22 @@ let private encodeToPipeCases =
            Body = Trailer [ { Name = "X-Checksum"; Value = "done" } ] }
       <| ascii "0;end=yes\r\nX-Checksum: done\r\n\r\n" ]
 
+let private asyncChunks chunks =
+    match MessageBody.chunkedFromSeq chunks with
+    | Chunked chunks -> chunks
+    | _ -> failwith "Expected a chunked message body."
+
+let private encodeSequenceToPipeCases =
+    let tc name (chunks: Chunk list) (expected: byte[]) =
+        TestCaseData(chunks, expected).SetName(name)
+
+    [ tc "empty chunk sequence" [] [||]
+      tc "multiple chunks with trailer fields"
+      <| [ Chunk.ofBuffer (buffer <| ascii "abc")
+           Chunk.ofBuffer (buffer <| ascii "!")
+           Chunk.ofTrailer [ { Name = "X-Checksum"; Value = "yes" } ] ]
+      <| ascii "3\r\nabc\r\n1\r\n!\r\n0\r\nX-Checksum: yes\r\n\r\n" ]
+
 [<TestCaseSource(nameof encodeToPipeCases)>]
 let testEncodeToPipe (chunk: Chunk) (expected: byte[]) =
     task {
@@ -62,4 +79,44 @@ let testEncodeToPipe (chunk: Chunk) (expected: byte[]) =
             stream.ToArray() |> should equal expected
         finally
             writer.Complete()
+    }
+
+[<TestCaseSource(nameof encodeSequenceToPipeCases)>]
+let testEncodeSequenceToPipe (chunks: Chunk list) (expected: byte[]) =
+    task {
+        use stream = new MemoryStream()
+        let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+
+        try
+            let! result = Chunk.encodeSequenceToPipeAsync (asyncChunks chunks) writer
+            result |> should equal (FlushResult())
+        finally
+            writer.Complete()
+
+        stream.ToArray() |> should equal expected
+    }
+
+[<Test>]
+let ``encode sequence stops after a canceled flush`` () =
+    task {
+        let pipe = Pipe()
+
+        let chunks =
+            asyncChunks
+                [ Chunk.ofBuffer (buffer <| ascii "abc")
+                  Chunk.ofBuffer (buffer <| ascii "later") ]
+
+        pipe.Writer.CancelPendingFlush()
+
+        try
+            let! result = Chunk.encodeSequenceToPipeAsync chunks pipe.Writer
+
+            result |> should equal (FlushResult(true, false))
+
+            let! read = pipe.Reader.ReadAsync()
+            read.Buffer.ToArray() |> should equal (ascii "3\r\nabc")
+            pipe.Reader.AdvanceTo(read.Buffer.End)
+        finally
+            pipe.Writer.Complete()
+            pipe.Reader.Complete()
     }

@@ -1,6 +1,9 @@
 ﻿namespace FryProxy.Http
 
+open System.Collections.Generic
 open System.IO
+open System.IO.Pipelines
+open System.Threading.Tasks
 open FryProxy.IO
 
 [<Struct>]
@@ -52,4 +55,24 @@ module Chunk =
                 | Trailer fields -> WriterTask.ofEncoder <| Field.encodeListToPipe fields
 
             return Tokens.LineBreak
+        }
+
+    /// Encode chunks in sequence to a pipe writer, stopping after a cancelled or completed flush.
+    /// Returns the last flush result, or a default result when the sequence is empty.
+    let encodeSequenceToPipeAsync (chunks: Chunk IAsyncEnumerable) (pw: PipeWriter) : FlushResult ValueTask =
+        ValueTask.ofTask
+        <| task {
+            use it = chunks.GetAsyncEnumerator()
+            let mutable lastResult = FlushResult()
+
+            let canContinue hasNext =
+                hasNext && not (lastResult.IsCanceled || lastResult.IsCompleted)
+
+            let loop = it.MoveNextAsync >> ValueTask.map canContinue
+
+            while! loop () do
+                match! encodeToPipeAsync it.Current pw with
+                | result -> lastResult <- result
+
+            return lastResult
         }

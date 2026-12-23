@@ -3,7 +3,6 @@ namespace FryProxy.Http
 open System
 open System.Collections.Generic
 open System.IO
-open System.IO.Pipelines
 open System.Text
 open System.Threading
 open System.Threading.Tasks
