@@ -5,6 +5,7 @@ module FryProxy.Tests.Pipeline.Http2.RequestLineTests
 open System.Net.Http
 open FryProxy.Http
 open FryProxy.Http.Fields
+open FryProxy.Http.Version
 open FryProxy.Http2.Fields
 open FryProxy.Pipeline.Http2Handler
 open NUnit.Framework
@@ -24,7 +25,7 @@ let decodingTestCases =
            FieldOf { Authority = "example.com" }
            FieldOf { Path = "/index.html" }
            { Name = "User-Agent"; Value = "TestClient" } ]
-      <| { Method = HttpMethod.Get; Target = "/index.html"; Version = Protocol.Http2 }
+      <| { Method = HttpMethod.Get; Target = "/index.html"; Version = HTTP2 }
       <| [ { Name = "Host"; Value = "example.com" }
            { Name = "User-Agent"; Value = "TestClient" } ]
 
@@ -33,7 +34,7 @@ let decodingTestCases =
            FieldOf { Authority = "example.com:443" } ]
       <| { Method = HttpMethod.Connect
            Target = "example.com:443"
-           Version = Protocol.Http2 }
+           Version = HTTP2 }
       <| [ { Name = "Host"; Value = "example.com:443" } ]
 
       negative "fails to parse CONNECT request line when path is present"
@@ -44,14 +45,14 @@ let decodingTestCases =
       positive "parses OPTIONS request line with omitted path as asterisk target"
       <| [ FieldOf { Method = HttpMethod.Options }
            FieldOf { Authority = "example.com" } ]
-      <| { Method = HttpMethod.Options; Target = "*"; Version = Protocol.Http2 }
+      <| { Method = HttpMethod.Options; Target = "*"; Version = HTTP2 }
       <| [ { Name = "Host"; Value = "example.com" } ]
 
       positive "parses OPTIONS request line with asterisk path"
       <| [ FieldOf { Method = HttpMethod.Options }
            FieldOf { Authority = "example.com" }
            FieldOf { Path = "*" } ]
-      <| { Method = HttpMethod.Options; Target = "*"; Version = Protocol.Http2 }
+      <| { Method = HttpMethod.Options; Target = "*"; Version = HTTP2 }
       <| [ { Name = "Host"; Value = "example.com" } ]
 
       positive "parses OPTIONS request line with specific resource path"
@@ -60,7 +61,7 @@ let decodingTestCases =
            FieldOf { Path = "/api/v1/resource" } ]
       <| { Method = HttpMethod.Options
            Target = "/api/v1/resource"
-           Version = Protocol.Http2 }
+           Version = HTTP2 }
       <| [ { Name = "Host"; Value = "example.com" } ]
 
       negative "fails to parse request line when authority is missing"

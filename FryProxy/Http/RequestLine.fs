@@ -28,7 +28,7 @@ module RequestLine =
             4L // Space and line break
             + int64 methodSize
             + int64 targetSize
-            + int64 Protocol.binaryVersionSize
+            + int64 Version.BinarySize
 
         if size > int64 Int32.MaxValue then
             invalidArg (nameof line) "Encoded request line is too large."
@@ -40,7 +40,7 @@ module RequestLine =
         offset <- offset + Encoding.UTF8.GetBytes(line.Target, span.Slice(offset))
         offset <- Tokens.encodeSpace span offset
 
-        offset <- offset + Protocol.encodeVersion line.Version (span.Slice(offset))
+        offset <- offset + Version.encode line.Version (span.Slice(offset))
         offset <- Tokens.encodeLineBreak span offset
 
         writer.Advance(offset)
@@ -74,7 +74,7 @@ module RequestLine =
             match Method.tryParse method with
             | ValueNone -> ValueNone
             | ValueSome method ->
-                match Protocol.tryParse versionBytes with
+                match Version.tryParse versionBytes with
                 | ValueNone -> ValueNone
                 | ValueSome version ->
                     match RequestTarget.tryParse method target with

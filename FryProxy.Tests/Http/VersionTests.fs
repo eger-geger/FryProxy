@@ -1,4 +1,4 @@
-﻿module FryProxy.Tests.Http.ProtocolTests
+﻿module FryProxy.Tests.Http.VersionTests
 
 open System
 open System.Buffers
@@ -8,13 +8,13 @@ open NUnit.Framework
 let ascii (str: string) = Text.Encoding.ASCII.GetBytes str
 
 let private encodeCases =
-    [ TestCaseData(Protocol.Http10).Returns(ascii "HTTP/1.0")
-      TestCaseData(Protocol.Http2).Returns(ascii "HTTP/2.0") ]
+    [ TestCaseData(Version.HTTP10).Returns(ascii "HTTP/1.0")
+      TestCaseData(Version.HTTP2).Returns(ascii "HTTP/2.0") ]
 
 [<TestCaseSource(nameof encodeCases)>]
-let testEncodeVersion (version: Version) =
-    let destination = Array.zeroCreate<byte> Protocol.binaryVersionSize
-    Protocol.encodeVersion version (destination.AsSpan()) |> ignore
+let testEncode (version: Version) =
+    let destination = Array.zeroCreate<byte> Version.BinarySize
+    Version.encode version (destination.AsSpan()) |> ignore
     destination
 
 
@@ -27,9 +27,9 @@ let private decodeCases =
 
     let fail (name: string) (bytes: byte array) = tc name bytes ValueNone
 
-    [ pass "HTTP version 1.0" "1.0" Protocol.Http10
-      pass "HTTP version 1.1" "1.1" Protocol.Http11
-      pass "HTTP version 2.0" "2.0" Protocol.Http2
+    [ pass "HTTP version 1.0" "1.0" Version.HTTP10
+      pass "HTTP version 1.1" "1.1" Version.HTTP11
+      pass "HTTP version 2.0" "2.0" Version.HTTP2
       pass "other single-digit version" "9.9" (Version(9, 9))
 
       fail "empty version" [||]
@@ -44,7 +44,7 @@ let private decodeCases =
       fail "non-ASCII version byte" [| byte '1'; byte '.'; 255uy |] ]
 
 [<TestCaseSource(nameof decodeCases)>]
-let testTryDecode (bytes: ReadOnlySequence<byte>) = Protocol.tryDecode bytes
+let testTryDecode (bytes: ReadOnlySequence<byte>) = Version.tryDecode bytes
 
 let private parseCases =
     let tc name (bytes: byte array) (expected: Version voption) =
@@ -56,9 +56,9 @@ let private parseCases =
     let fail (name: string) (value: string) =
         tc name (Text.Encoding.ASCII.GetBytes value) ValueNone
 
-    [ pass "HTTP/1.0" "HTTP/1.0" Protocol.Http10
-      pass "HTTP/1.1" "HTTP/1.1" Protocol.Http11
-      pass "HTTP/2.0" "HTTP/2.0" Protocol.Http2
+    [ pass "HTTP/1.0" "HTTP/1.0" Version.HTTP10
+      pass "HTTP/1.1" "HTTP/1.1" Version.HTTP11
+      pass "HTTP/2.0" "HTTP/2.0" Version.HTTP2
       pass "other single-digit version" "HTTP/9.9" (Version(9, 9))
 
       fail "empty protocol" ""
@@ -73,4 +73,4 @@ let private parseCases =
       fail "trailing protocol byte" "HTTP/1.1 " ]
 
 [<TestCaseSource(nameof parseCases)>]
-let testTryParse (bytes: ReadOnlySequence<byte>) = Protocol.tryParse bytes
+let testTryParse (bytes: ReadOnlySequence<byte>) = Version.tryParse bytes

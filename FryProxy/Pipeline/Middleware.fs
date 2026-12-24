@@ -101,8 +101,7 @@ let maxForwards (req: RequestMessage) (next: _ RequestHandler) =
                     Header.Fields = List.insertAt i (FieldOf { MaxForwards = n - 1u }) fields }
         | None, _ -> next.Invoke req
 
-let requestVersion (req: RequestMessage) (next: _ RequestHandler) =
-    if Protocol.isSupported req.Header.StartLine.Version then
-        next.Invoke req
-    else
-        Response.emptyStatus HttpStatusCode.HttpVersionNotSupported |> toContextual
+let requestVersionHttp1 (req: RequestMessage) (next: _ RequestHandler) =
+    match req.Header.StartLine.Version with
+    | v when v = Version.HTTP11 || v = Version.HTTP10 -> next.Invoke req
+    | _ -> Response.emptyStatus HttpStatusCode.HttpVersionNotSupported |> toContextual

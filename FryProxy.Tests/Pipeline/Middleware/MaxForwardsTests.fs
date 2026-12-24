@@ -5,7 +5,7 @@ open System.Net.Http
 open System.Text
 open System.Threading.Tasks
 open FryProxy.Http
-open FryProxy.Http.Protocol
+open FryProxy.Http.Version
 open FryProxy.Http.Fields
 open FryProxy.IO
 open FryProxy.Pipeline
@@ -18,7 +18,7 @@ let reqBody =
 
 let traceRequest =
     { Header =
-        { StartLine = { Version = Http11; Method = HttpMethod.Trace; Target = "http://proxy.org/" }
+        { StartLine = { Version = HTTP11; Method = HttpMethod.Trace; Target = "http://proxy.org/" }
           Fields =
             [ FieldOf { MaxForwards = 1u }
               FieldOf(ContentType.TextPlain(Encoding.ASCII))

@@ -47,7 +47,7 @@
         <Compile Include="Http\RequestLineTests.fs"/>
         <Compile Include="Http\RequestTargetTests.fs" />
         <Compile Include="Http\MethodTests.fs" />
-        <Compile Include="Http\ProtocolTests.fs" />
+        <Compile Include="Http\VersionTests.fs" />
         <Compile Include="Http\ReasonPhraseTests.fs" />
         <Compile Include="Http\StatusLineTests.fs"/>
         <Compile Include="Http\ChunkHeaderTests.fs" />

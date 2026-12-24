@@ -32,13 +32,13 @@ module StatusLine =
         let size =
             7L // status code + space + line break
             + int64 (Encoding.UTF8.GetByteCount line.Reason)
-            + int64 Protocol.binaryVersionSize
+            + int64 Version.BinarySize
 
         if size > int64 Int32.MaxValue then
             invalidArg (nameof line) "Encoded status line is too large."
 
         let span = writer.GetSpan(int size)
-        let mutable offset = Protocol.encodeVersion line.Version span
+        let mutable offset = Version.encode line.Version span
         offset <- Tokens.encodeSpace span offset
 
         offset <- encodeStatusCode line.Code span offset
@@ -101,7 +101,7 @@ module StatusLine =
         elif not reader.End then
             ValueNone
         else
-            match Protocol.tryParse versionBytes with
+            match Version.tryParse versionBytes with
             | ValueNone -> ValueNone
             | ValueSome version ->
                 match tryDecodeStatusCode statusBytes with

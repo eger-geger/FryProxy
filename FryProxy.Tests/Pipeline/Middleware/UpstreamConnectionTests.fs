@@ -3,7 +3,7 @@
 open System.Net.Http
 open System.Threading.Tasks
 open FryProxy.Http
-open FryProxy.Http.Protocol
+open FryProxy.Http.Version
 open FryProxy.Http.Fields
 open FryProxy.Pipeline
 
@@ -37,14 +37,14 @@ let responder ver fields _ =
 let testCases =
     let empty = List.empty<Field>
 
-    [ TestCaseData(Http10, empty).Returns(false)
-      TestCaseData(Http11, empty).Returns(true)
+    [ TestCaseData(HTTP10, empty).Returns(false)
+      TestCaseData(HTTP11, empty).Returns(true)
 
-      TestCaseData(Http10, [ Connection.CloseField ]).Returns(false)
-      TestCaseData(Http11, [ Connection.CloseField ]).Returns(false)
+      TestCaseData(HTTP10, [ Connection.CloseField ]).Returns(false)
+      TestCaseData(HTTP11, [ Connection.CloseField ]).Returns(false)
 
-      TestCaseData(Http10, [ Connection.KeepAliveField ]).Returns(true)
-      TestCaseData(Http11, [ Connection.KeepAliveField ]).Returns(true) ]
+      TestCaseData(HTTP10, [ Connection.KeepAliveField ]).Returns(true)
+      TestCaseData(HTTP11, [ Connection.KeepAliveField ]).Returns(true) ]
 
 [<TestCaseSource(nameof testCases)>]
 let ``should detect keepAlive and drop connection field`` ver fields =

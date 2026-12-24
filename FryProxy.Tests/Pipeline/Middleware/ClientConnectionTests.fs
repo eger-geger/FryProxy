@@ -3,7 +3,7 @@
 open System.Net.Http
 open System.Threading.Tasks
 open FryProxy.Http
-open FryProxy.Http.Protocol
+open FryProxy.Http.Version
 open FryProxy.Http.Fields
 open FryProxy.Pipeline
 
@@ -37,11 +37,11 @@ let capture req =
 
 let closeConnectionCases =
     [ TestCaseData({ request with Header.Fields = [ Connection.CloseField ] }, [ Connection.CloseField ])
-      TestCaseData({ request with Header.StartLine.Version = Http10 }, List.empty<Field>)
+      TestCaseData({ request with Header.StartLine.Version = HTTP10 }, List.empty<Field>)
       TestCaseData(
           { request with
               Header.Fields = [ Connection.CloseField ]
-              Header.StartLine.Version = Http10 },
+              Header.StartLine.Version = HTTP10 },
           List.empty<Field>
       ) ]
 
@@ -66,7 +66,7 @@ let keepConnectionCases =
       TestCaseData({ request with Header.Fields = [ Connection.KeepAliveField ] }, List.empty<Field>)
       TestCaseData(
           { request with
-              Header.StartLine.Version = Http10
+              Header.StartLine.Version = HTTP10
               Header.Fields = [ Connection.KeepAliveField ] },
           [ Connection.KeepAliveField ]
       ) ]

@@ -139,7 +139,7 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
                             let! conn = establishPlainConnection target
                             serverCnx <- conn
 
-                            let upstreamReq = { req with Header.StartLine.Version = Protocol.Http11 }
+                            let upstreamReq = { req with Header.StartLine.Version = Version.HTTP11 }
 
                             do! Message.encodeToPipeAsync upstreamReq conn.Writer |> ValueTask.ignore<_>
                             let! resp, ctx = (Handlers.readResponse |> RequestHandler.withContext) conn

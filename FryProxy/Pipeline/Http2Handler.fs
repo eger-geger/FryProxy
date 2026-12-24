@@ -7,6 +7,7 @@ open System.Threading.Channels
 open System.Threading.Tasks
 open FryProxy.Extension
 open FryProxy.Http
+open FryProxy.Http.Version
 open FryProxy.Http2
 open FryProxy.Http.Fields
 open FryProxy.Http2.Fields
@@ -50,11 +51,11 @@ let tryDecodeRequestLine fields =
 
     match struct (method, authority, path) with
     | Some({ Method = m }, _), Some({ Authority = a }, _), Some({ Path = p }, _) when m <> HttpMethod.Connect ->
-        ValueSome({ Method = m; Target = p; Version = Protocol.Http2 }, FieldOf { Host = a } :: rem)
+        ValueSome({ Method = m; Target = p; Version = HTTP2 }, FieldOf { Host = a } :: rem)
     | Some({ Method = m }, _), Some({ Authority = a }, _), Option.None when m = HttpMethod.Connect ->
-        ValueSome({ Method = m; Target = a; Version = Protocol.Http2 }, FieldOf { Host = a } :: rem)
+        ValueSome({ Method = m; Target = a; Version = HTTP2 }, FieldOf { Host = a } :: rem)
     | Some({ Method = m }, _), Some({ Authority = a }, _), Option.None when m = HttpMethod.Options ->
-        ValueSome({ Method = m; Target = "*"; Version = Protocol.Http2 }, FieldOf { Host = a } :: rem)
+        ValueSome({ Method = m; Target = "*"; Version = HTTP2 }, FieldOf { Host = a } :: rem)
     | _ -> ValueNone
 
 let tryCreateRequestMessage (fields: FieldPack list) (chunkReader: ChannelReader<Chunk>) : RequestMessage ValueOption =
@@ -76,7 +77,7 @@ let tryCreateRequestMessage (fields: FieldPack list) (chunkReader: ChannelReader
     rawFields
     |> tryDecodeRequestLine
     |> ValueOption.map (fun (rl, fields) ->
-        { Header = { StartLine = { rl with Version = Protocol.Http11 }; Fields = fields }
+        { Header = { StartLine = { rl with Version = HTTP11 }; Fields = fields }
           Body = body })
 
 let private reply

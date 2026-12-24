@@ -14,7 +14,7 @@ open NUnit.Framework
 let traceTest () =
     let req: RequestMessage =
         { Header =
-            { StartLine = { Method = HttpMethod.Trace; Version = Protocol.Http11; Target = "/" }
+            { StartLine = { Method = HttpMethod.Trace; Version = Version.HTTP11; Target = "/" }
               Fields =
                 [ FieldOf { Host = "localhost" }
                   FieldOf { MaxForwards = 5u }

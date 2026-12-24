@@ -195,7 +195,7 @@ let proxyHttpMessage
             <| writeRequestResolvingExpectation client
 
         let completeChain =
-            Middleware.requestVersion
+            Middleware.requestVersionHttp1
             +> Middleware.clientConnection
             +> Middleware.upstreamConnection
             +> chain
