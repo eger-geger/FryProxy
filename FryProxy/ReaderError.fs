@@ -1,7 +1,5 @@
 namespace FryProxy
 
-open System.Threading.Tasks
-
 /// Represents an error raised by a pipe-reader operation and retains the underlying exception.
 exception ReaderError of exn
 

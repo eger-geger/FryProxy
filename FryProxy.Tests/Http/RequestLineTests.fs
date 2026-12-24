@@ -14,7 +14,7 @@ let private parseCases =
     let ascii (line: string) = Encoding.ASCII.GetBytes line
 
     let expected (method: string) target (version: string) =
-        ValueSome(RequestLine.create (Version.Parse version) (HttpMethod.Parse method) target)
+        ValueSome(RequestLine.create (Version.parseString version) (HttpMethod.Parse method) target)
 
     let pass name line method target version =
         tc name (ascii line) (expected method target version)
@@ -55,7 +55,7 @@ let private encodeToPipeCases =
       <| "GET / HTTP/1.1\r\n"
 
       tc "OPTIONS asterisk-form request"
-      <| RequestLine.create (Version(1, 0)) HttpMethod.Options "*"
+      <| RequestLine.create HTTP10 HttpMethod.Options "*"
       <| "OPTIONS * HTTP/1.0\r\n"
 
       tc "CONNECT authority-form request"

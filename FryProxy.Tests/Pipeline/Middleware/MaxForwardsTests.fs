@@ -5,7 +5,6 @@ open System.Net.Http
 open System.Text
 open System.Threading.Tasks
 open FryProxy.Http
-open FryProxy.Http.Version
 open FryProxy.Http.Fields
 open FryProxy.IO
 open FryProxy.Pipeline

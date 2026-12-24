@@ -1,6 +1,6 @@
 ﻿module FryProxy.Tests.Http.Fields.ConnectionTests
 
-open FryProxy.Http.Version
+open FryProxy.Http
 open FryProxy.Http.Fields
 open NUnit.Framework
 

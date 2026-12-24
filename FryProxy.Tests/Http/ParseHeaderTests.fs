@@ -1,6 +1,7 @@
 module FryProxy.Tests.Http.ParseHeaderTests
 
 open System
+open System.Buffers
 open System.IO
 open System.Text
 open System.Net.Http
@@ -12,7 +13,7 @@ open NUnit.Framework
 
 let validHeaders =
     let tc (lines: string seq) (method: string) uri version headers =
-        let line = RequestLine.create <||| (Version(version), HttpMethod.Parse(method), uri)
+        let line = RequestLine.create <||| (Version.parseString version, HttpMethod.Parse(method), uri)
 
         let fields = Seq.map ((<||) Field.create) headers
 

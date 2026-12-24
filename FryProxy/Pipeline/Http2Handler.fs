@@ -7,7 +7,6 @@ open System.Threading.Channels
 open System.Threading.Tasks
 open FryProxy.Extension
 open FryProxy.Http
-open FryProxy.Http.Version
 open FryProxy.Http2
 open FryProxy.Http.Fields
 open FryProxy.Http2.Fields
@@ -15,9 +14,6 @@ open FryProxy.Http2.Frames
 open FryProxy.Http2.Hpack
 open FryProxy.IO
 open FryProxy.IO.BufferedParser
-open FryProxy.Pipeline.Failures
-open FryProxy.Pipeline.RequestHandler
-
 open System.Diagnostics
 
 let private trace (msg: string) = Trace.TraceInformation(msg)

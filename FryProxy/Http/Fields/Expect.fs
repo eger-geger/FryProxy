@@ -1,7 +1,5 @@
 ﻿namespace FryProxy.Http.Fields
 
-open System
-
 type Expect =
     { Expect: string }
 

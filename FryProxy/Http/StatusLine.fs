@@ -6,7 +6,7 @@ open System.Text
 
 [<Struct>]
 type StatusLine =
-    { Version: Version
+    { Version: HttpVersion
       Code: uint16
       Reason: string }
 
@@ -54,13 +54,10 @@ module StatusLine =
     let MaxSize = 1024
 
     let create version code reason =
-        if isNull version then
-            nullArg (nameof version)
-
         { Version = version; Code = code; Reason = reason }
 
     let createDefault code =
-        create (Version(1, 1)) code (ReasonPhrase.forStatusCode code)
+        create HTTP11 code (ReasonPhrase.forStatusCode code)
 
     /// Decodes a three-digit `status-code` as defined by RFC 9112 Section 4.1.
     /// Returns `ValueNone` when the sequence does not contain exactly three decimal digits.

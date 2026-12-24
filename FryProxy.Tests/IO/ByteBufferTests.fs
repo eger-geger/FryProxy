@@ -1,6 +1,5 @@
 ﻿module FryProxy.Tests.IO.ByteBufferTests
 
-open System
 open System.IO
 open System.IO.Pipelines
 open FryProxy.IO

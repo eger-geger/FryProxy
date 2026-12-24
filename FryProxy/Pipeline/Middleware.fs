@@ -103,5 +103,5 @@ let maxForwards (req: RequestMessage) (next: _ RequestHandler) =
 
 let requestVersionHttp1 (req: RequestMessage) (next: _ RequestHandler) =
     match req.Header.StartLine.Version with
-    | v when v = Version.HTTP11 || v = Version.HTTP10 -> next.Invoke req
+    | v when v = HTTP11 || v = HTTP10 -> next.Invoke req
     | _ -> Response.emptyStatus HttpStatusCode.HttpVersionNotSupported |> toContextual

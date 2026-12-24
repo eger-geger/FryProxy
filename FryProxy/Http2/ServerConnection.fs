@@ -4,7 +4,6 @@ open System
 open System.Buffers
 open System.Diagnostics
 
-open FryProxy.Http.Fields
 open FryProxy.Lib
 open FryProxy.Extension
 open FryProxy.Http2

@@ -25,7 +25,7 @@ let private requestHeader fields : RequestHeader =
     { StartLine = RequestLine.create11 HttpMethod.Get "/"; Fields = fields }
 
 let private responseHeader fields : ResponseHeader =
-    { StartLine = StatusLine.create (Version(1, 1)) 200us "OK"; Fields = fields }
+    { StartLine = StatusLine.create HTTP11 200us "OK"; Fields = fields }
 
 let private capture (encode: WriterTask) =
     task {

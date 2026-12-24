@@ -5,7 +5,6 @@ module FryProxy.Tests.Pipeline.Http2.RequestLineTests
 open System.Net.Http
 open FryProxy.Http
 open FryProxy.Http.Fields
-open FryProxy.Http.Version
 open FryProxy.Http2.Fields
 open FryProxy.Pipeline.Http2Handler
 open NUnit.Framework

@@ -3,7 +3,6 @@
 open System.Net.Http
 open System.Threading.Tasks
 open FryProxy.Http
-open FryProxy.Http.Version
 open FryProxy.Http.Fields
 open FryProxy.Pipeline
 

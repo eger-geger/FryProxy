@@ -1,6 +1,5 @@
 module FryProxy.Tests.Http2.Hpack.FieldPackTests
 
-open System.Buffers
 open FryProxy.Http
 open FryProxy.Http2.Hpack
 open NUnit.Framework

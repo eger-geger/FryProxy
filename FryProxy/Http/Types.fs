@@ -1,6 +1,7 @@
 ﻿namespace FryProxy.Http
 
-open System
+[<Struct>]
+type HttpVersion = private HttpVersion of byte
 
 /// Request destination host and optional port
 [<Struct>]
@@ -10,7 +11,7 @@ type Target =
 
     override this.ToString() =
         let suffix =
-            this.Port |> ValueOption.map(sprintf ":%d") |> ValueOption.defaultValue ""
+            this.Port |> ValueOption.map (sprintf ":%d") |> ValueOption.defaultValue ""
 
         this.Host + suffix
 
@@ -24,4 +25,10 @@ module Target =
 type StartLine =
 
     /// HTTP version.
-    abstract member Version: Version
+    abstract member Version: HttpVersion
+
+[<AutoOpen>]
+module Constants =
+    let HTTP10 = HttpVersion 0x10uy
+    let HTTP11 = HttpVersion 0x11uy
+    let HTTP2 = HttpVersion 0x20uy

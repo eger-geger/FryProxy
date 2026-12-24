@@ -10,7 +10,7 @@ open System.Text
 type RequestLine =
     { Method: HttpMethod
       Target: string
-      Version: Version }
+      Version: HttpVersion }
 
     interface StartLine with
 
@@ -49,10 +49,10 @@ module RequestLine =
     let create version method uri =
         { Target = if isNull uri then nullArg (nameof uri) else uri
           Method = method
-          Version = if isNull version then nullArg (nameof version) else version }
+          Version = version }
 
     /// Create HTTP/1.1 request line
-    let create11: HttpMethod -> String -> RequestLine = create (Version(1, 1))
+    let create11: HttpMethod -> String -> RequestLine = create HTTP11
 
     /// Parses an LF- or CRLF-terminated HTTP/1 request-line, accepting any number of SP or HTAB bytes between fields.
     /// Returns `ValueNone` unless its method, request-target, HTTP-version, and line ending are valid.

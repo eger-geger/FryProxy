@@ -1,6 +1,5 @@
 module FryProxy.Tests.IO.BufferSpanTests
 
-open System
 open System.Buffers
 open System.IO
 open System.IO.Pipelines

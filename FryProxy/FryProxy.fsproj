@@ -60,9 +60,9 @@
         <Compile Include="IO\ConnectionPool.fs"/>
         <Compile Include="IO\PipeWriter.fs" />
         <Compile Include="Http\Tokens.fs" />
-        <Compile Include="Http\Version.fs" />
         <Compile Include="Http\Method.fs" />
         <Compile Include="Http\Types.fs"/>
+        <Compile Include="Http\Version.fs" />
         <Compile Include="Http\ReasonPhrase.fs"/>
         <Compile Include="Http\StatusLine.fs"/>
         <Compile Include="Http\RequestTarget.fs" />

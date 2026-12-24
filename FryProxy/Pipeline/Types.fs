@@ -2,8 +2,6 @@
 
 open System.Threading.Tasks
 open FryProxy.Http
-open FryProxy.Extension
-
 
 // Async HTTP response message along with a context returned by handler or chain.
 type 'Context ContextualResponse = (ResponseMessage * 'Context) ValueTask

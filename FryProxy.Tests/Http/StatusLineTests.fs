@@ -32,7 +32,7 @@ let private tryParseCases =
         TestCaseData(line).Returns(expected).SetName(name)
 
     let pass name input (version: string) (code: uint16) (reason: string) =
-        tc name (ascii input) (ValueSome { Version = Version.Parse version; Code = code; Reason = reason })
+        tc name (ascii input) (ValueSome { Version = Version.parseString version; Code = code; Reason = reason })
 
     let fail name input = tc name (ascii input) ValueNone
     let maxLengthReason = String('a', StatusLine.MaxSize - "HTTP/1.1 200 \r\n".Length)
@@ -65,10 +65,10 @@ let testTryParse (bytes: byte array) =
 
 let private parseStatusLineCases =
     [ TestCaseData("HTTP/1.1 200 OK\r\n")
-          .Returns({ Version = Version(1, 1); Code = 200us; Reason = "OK" })
+          .Returns({ Version = HTTP11; Code = 200us; Reason = "OK" })
           .SetName("CRLF status line")
       TestCaseData("HTTP/1.0 404 Not Found\n")
-          .Returns({ Version = Version(1, 0); Code = 404us; Reason = "Not Found" })
+          .Returns({ Version = HTTP10; Code = 404us; Reason = "Not Found" })
           .SetName("LF status line") ]
 
 [<TestCaseSource(nameof parseStatusLineCases)>]
@@ -81,9 +81,9 @@ let testParseStatusLine (input: string) =
     }
 
 let private createDefaultCases =
-    [ TestCaseData(200us).Returns({ Version = Version(1, 1); Code = 200us; Reason = "OK" }).SetName("200 OK")
+    [ TestCaseData(200us).Returns({ Version = HTTP11; Code = 200us; Reason = "OK" }).SetName("200 OK")
       TestCaseData(404us)
-          .Returns({ Version = Version(1, 1); Code = 404us; Reason = "Not Found" })
+          .Returns({ Version = HTTP11; Code = 404us; Reason = "Not Found" })
           .SetName("404 Not Found") ]
 
 [<TestCaseSource(nameof createDefaultCases)>]
@@ -94,27 +94,27 @@ let private encodeToPipeCases =
         TestCaseData(line).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
 
     [ tc "HTTP/1.1 success status"
-      <| StatusLine.create (Version(1, 1)) 200us "OK"
+      <| StatusLine.create HTTP11 200us "OK"
       <| "HTTP/1.1 200 OK\r\n"
 
       tc "HTTP/1.0 not found status"
-      <| StatusLine.create (Version(1, 0)) 404us "Not Found"
+      <| StatusLine.create HTTP10 404us "Not Found"
       <| "HTTP/1.0 404 Not Found\r\n"
 
       tc "empty reason phrase"
-      <| StatusLine.create (Version(1, 1)) 204us ""
+      <| StatusLine.create HTTP11 204us ""
       <| "HTTP/1.1 204 \r\n"
 
       tc "custom status code and reason phrase"
-      <| StatusLine.create (Version(1, 1)) 599us "Network Connect Timeout"
+      <| StatusLine.create HTTP11 599us "Network Connect Timeout"
       <| "HTTP/1.1 599 Network Connect Timeout\r\n"
 
       tc "minimum three-digit status code"
-      <| StatusLine.create (Version(1, 1)) 100us "Continue"
+      <| StatusLine.create HTTP11 100us "Continue"
       <| "HTTP/1.1 100 Continue\r\n"
 
       tc "maximum three-digit status code"
-      <| StatusLine.create (Version(1, 1)) 999us "Custom"
+      <| StatusLine.create HTTP11 999us "Custom"
       <| "HTTP/1.1 999 Custom\r\n" ]
 
 [<TestCaseSource(nameof encodeToPipeCases)>]
@@ -127,7 +127,7 @@ let testEncodeToPipe (line: StatusLine) =
 [<TestCase(1000us)>]
 let ``encodeToPipe rejects status codes that are not three digits`` (code: uint16) =
     let writer = ArrayBufferWriter()
-    let line = StatusLine.create (Version(1, 1)) code "Invalid"
+    let line = StatusLine.create HTTP11 code "Invalid"
 
     (fun () -> StatusLine.encodeToPipe line writer)
     |> should throw typeof<ArgumentException>
