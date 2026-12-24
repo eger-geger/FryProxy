@@ -3,7 +3,6 @@
 open System
 open System.Buffers
 open System.Buffers.Text
-open System.IO.Pipelines
 open System.Text
 
 [<Struct>]
@@ -27,9 +26,9 @@ module ChunkHeader =
                     acc + size + 1)
             18
 
-    /// Encode chunk size and extensions into the pipe writer, followed by a line break.
-    let encodeToPipe (header: ChunkHeader) (pw: PipeWriter) =
-        let span = pw.GetSpan(binarySize header)
+    /// Encode chunk size and extensions into a buffer writer, followed by a line break.
+    let encodeToPipe (header: ChunkHeader) (writer: byte IBufferWriter) =
+        let span = writer.GetSpan(binarySize header)
         let mutable offset = 0
 
         let _ = Utf8Formatter.TryFormat(header.Size, span, &offset, StandardFormat('X'))
@@ -41,7 +40,7 @@ module ChunkHeader =
 
         offset <- Tokens.encodeLineBreak span offset
 
-        pw.Advance(offset)
+        writer.Advance(offset)
 
     /// Reads through the next `;`, trimming BWS on both sides of that delimiter as allowed by RFC 9112 Section 7.1.1.
     /// If no delimiter remains, returns and consumes the complete remaining sequence without trimming it.

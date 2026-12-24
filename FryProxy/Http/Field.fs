@@ -2,7 +2,6 @@ namespace FryProxy.Http
 
 open System
 open System.Buffers
-open System.IO.Pipelines
 open Microsoft.FSharp.Core
 open System.Text
 
@@ -65,15 +64,15 @@ module Field =
         | Some(i, fld) -> List.updateAt i fld fields
         | None -> fn None |> Option.map (fun f -> f :: fields) |> Option.defaultValue fields
 
-    /// Encode an HTTP field and its line break into the pipe writer buffer without flushing.
-    let inline encodeToPipe (field: Field) (pw: PipeWriter) =
+    /// Encode an HTTP field and its line break into a buffer writer without flushing.
+    let inline encodeToPipe (field: Field) (writer: byte IBufferWriter) =
         let nameSize = Encoding.UTF8.GetByteCount field.Name
         let valueSize = Encoding.UTF8.GetByteCount field.Value
 
         if valueSize > Int32.MaxValue - nameSize - 4 then
             invalidArg (nameof field) "Encoded field is too large."
 
-        let span = pw.GetSpan(nameSize + valueSize + 4)
+        let span = writer.GetSpan(nameSize + valueSize + 4)
         let mutable offset = Encoding.UTF8.GetBytes(field.Name, span)
 
         span[offset] <- ':'B
@@ -81,9 +80,9 @@ module Field =
         offset <- offset + Encoding.UTF8.GetBytes(field.Value, span.Slice(offset))
         offset <- Tokens.encodeLineBreak span offset
 
-        pw.Advance(offset)
+        writer.Advance(offset)
 
-    /// Encode an HTTP field list into the pipe writer buffer without flushing.
-    let inline encodeListToPipe (fields: Field List) pw =
+    /// Encode an HTTP field list into a buffer writer without flushing.
+    let inline encodeListToPipe (fields: Field List) (writer: byte IBufferWriter) =
         for field in fields do
-            encodeToPipe field pw
+            encodeToPipe field writer

@@ -3,7 +3,6 @@ module FryProxy.Tests.Http.StatusLineProps
 open System
 open System.Buffers
 open System.IO
-open System.IO.Pipelines
 open System.Text
 open FryProxy.Http
 open FryProxy.IO
@@ -119,17 +118,16 @@ let private encodeToPipeCases =
       <| "HTTP/1.1 999 Custom\r\n" ]
 
 [<TestCaseSource(nameof encodeToPipeCases)>]
-let testEncodeToPipe (line: StatusLine) = WriterTask.encode (StatusLine.encodeToPipe line)
+let testEncodeToPipe (line: StatusLine) =
+    let writer = ArrayBufferWriter()
+    StatusLine.encodeToPipe line writer
+    writer.WrittenSpan.ToArray()
 
 [<TestCase(99us)>]
 [<TestCase(1000us)>]
 let ``encodeToPipe rejects status codes that are not three digits`` (code: uint16) =
-    use stream = new MemoryStream()
-    let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+    let writer = ArrayBufferWriter()
     let line = StatusLine.create (Version(1, 1)) code "Invalid"
 
-    try
-        (fun () -> StatusLine.encodeToPipe line writer)
-        |> should throw typeof<ArgumentException>
-    finally
-        writer.Complete()
+    (fun () -> StatusLine.encodeToPipe line writer)
+    |> should throw typeof<ArgumentException>

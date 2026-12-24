@@ -17,6 +17,11 @@ let private write (text: string) (pw: PipeWriter) =
     bytes.AsSpan().CopyTo(pw.GetSpan(bytes.Length))
     pw.Advance bytes.Length
 
+let private encode (text: string) (writer: byte IBufferWriter) =
+    let bytes = Encoding.UTF8.GetBytes text
+    bytes.AsSpan().CopyTo(writer.GetSpan(bytes.Length))
+    writer.Advance bytes.Length
+
 [<Test>]
 let ``ofEncoder runs the encoder before flushing its bytes`` () =
     task {
@@ -28,6 +33,24 @@ let ``ofEncoder runs the encoder before flushing its bytes`` () =
         result |> should equal (FlushResult())
         stream.ToArray() |> utf8str |> should equal "hello"
         writer.Complete()
+    }
+
+[<Test>]
+let ``pipe writer builder accepts buffer writer encoders`` () =
+    task {
+        use stream = new MemoryStream()
+        let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+
+        try
+            let! bindResult = pipeWriter.Bind(encode "bind", fun () pw -> pw.FlushAsync()) writer
+            bindResult |> should equal (FlushResult())
+            stream.ToArray() |> utf8str |> should equal "bind"
+
+            let! returnResult = pipeWriter.Return (encode "return") writer
+            returnResult |> should equal (FlushResult())
+            stream.ToArray() |> utf8str |> should equal "bindreturn"
+        finally
+            writer.Complete()
     }
 
 [<Test>]

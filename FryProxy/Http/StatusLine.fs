@@ -2,7 +2,6 @@ namespace FryProxy.Http
 
 open System
 open System.Buffers
-open System.IO.Pipelines
 open System.Text
 
 [<Struct>]
@@ -25,8 +24,8 @@ module StatusLine =
         span[offset + 2] <- '0'B + byte (code % 10)
         offset + 3
 
-    /// Encode a status line and its CRLF terminator into the pipe writer without flushing.
-    let encodeToPipe (line: StatusLine) (pw: PipeWriter) =
+    /// Encode a status line and its CRLF terminator into a buffer writer without flushing.
+    let encodeToPipe (line: StatusLine) (writer: byte IBufferWriter) =
         if line.Code < 100us || line.Code > 999us then
             invalidArg (nameof line) "Status code must be a three-digit value."
 
@@ -38,7 +37,7 @@ module StatusLine =
         if size > int64 Int32.MaxValue then
             invalidArg (nameof line) "Encoded status line is too large."
 
-        let span = pw.GetSpan(int size)
+        let span = writer.GetSpan(int size)
         let mutable offset = Protocol.encodeVersion line.Version span
         offset <- Tokens.encodeSpace span offset
 
@@ -48,7 +47,7 @@ module StatusLine =
         offset <- offset + Encoding.UTF8.GetBytes(line.Reason, span.Slice(offset))
         offset <- Tokens.encodeLineBreak span offset
 
-        pw.Advance(offset)
+        writer.Advance(offset)
 
     /// Maximum number of bytes accepted by `tryParse`, including the LF and optional preceding CR.
     [<Literal>]

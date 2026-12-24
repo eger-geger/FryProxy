@@ -48,7 +48,9 @@ let private requestHeaderCases =
 
 [<TestCaseSource(nameof requestHeaderCases)>]
 let testEncodeRequestHeaderToPipe (header: RequestHeader) =
-    WriterTask.encode (Message.encodeHeaderToPipe header)
+    let writer = ArrayBufferWriter()
+    Message.encodeHeaderToPipe header writer
+    writer.WrittenSpan.ToArray()
 
 let private responseHeaderCases =
     [ TestCaseData(responseHeader []).Returns(ascii "HTTP/1.1 200 OK\r\n\r\n").SetName("response header without fields")
@@ -58,7 +60,14 @@ let private responseHeaderCases =
 
 [<TestCaseSource(nameof responseHeaderCases)>]
 let testEncodeResponseHeaderToPipe (header: ResponseHeader) =
-    WriterTask.encode (Message.encodeHeaderToPipe header)
+    let writer = ArrayBufferWriter()
+    Message.encodeHeaderToPipe header writer
+    writer.WrittenSpan.ToArray()
+
+[<Test>]
+let ``serializeHeader writes encoded header to memory`` () =
+    Message.serializeHeader (requestHeader [ { Name = "Host"; Value = "example.test" } ])
+    |> should equal (ascii "GET / HTTP/1.1\r\nHost: example.test\r\n\r\n")
 
 let private encodeBodyCases =
     let tc name (body: MessageBody) (expected: byte[]) =

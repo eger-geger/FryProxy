@@ -21,7 +21,7 @@ let private extractFragments (frames: Frame list) =
         | _ -> Option.None)
 
 let private mergeFieldData (frames: Frame list) =
-    let buf = ArrayBufferWriter<byte>()
+    let buf = ArrayBufferWriter()
 
     for fieldData in extractFragments frames do
         buf.Write(fieldData.Span)
@@ -38,7 +38,7 @@ let testEncodeFieldsSingleFrame () =
             [ FieldPack.Default { Field.Name = ":status"; Value = "200" }
               FieldPack.Default { Field.Name = "content-type"; Value = "application/json" } ]
 
-        let writer = ArrayBufferWriter<byte>()
+        let writer = ArrayBufferWriter()
         let updatedTable = Encode.fields 1u Table.empty fields writer
 
         use stream = new MemoryStream(writer.WrittenMemory.ToArray())
@@ -60,7 +60,7 @@ let testEncodeFieldsSingleFrame () =
 let testEncodeFieldsEmptyList () =
     task {
         let fields: FieldPack list = []
-        let writer = ArrayBufferWriter<byte>()
+        let writer = ArrayBufferWriter()
         let updatedTable = Encode.fields 3u Table.empty fields writer
 
         use stream = new MemoryStream(writer.WrittenMemory.ToArray())
@@ -86,7 +86,7 @@ let testEncodeFieldsContinuation () =
         let fields =
             [ for i in 1..400 -> FieldPack.NotIndexed { Field.Name = $"x-large-header-{i:D4}"; Value = String('b', 60) } ]
 
-        let writer = ArrayBufferWriter<byte>()
+        let writer = ArrayBufferWriter()
         let updatedTable = Encode.fields streamId Table.empty fields writer
 
         use stream = new MemoryStream(writer.WrittenMemory.ToArray())
@@ -116,7 +116,7 @@ let testEncodeFieldsDynamicTableProgression () =
               FieldPack.Default { Field.Name = ":path"; Value = "/" }
               FieldPack.Default { Field.Name = ":authority"; Value = "www.example.com" } ]
 
-        let writer1 = ArrayBufferWriter<byte>()
+        let writer1 = ArrayBufferWriter()
         let table1 = Encode.fields 1u Table.empty fields1 writer1
 
         use stream1 = new MemoryStream(writer1.WrittenMemory.ToArray())
@@ -141,7 +141,7 @@ let testEncodeFieldsDynamicTableProgression () =
               FieldPack.Default { Field.Name = ":authority"; Value = "www.example.com" }
               FieldPack.Default { Field.Name = "cache-control"; Value = "no-cache" } ]
 
-        let writer3 = ArrayBufferWriter<byte>()
+        let writer3 = ArrayBufferWriter()
         let table3 = Encode.fields 3u table1 fields3 writer3
 
         use stream3 = new MemoryStream(writer3.WrittenMemory.ToArray())
@@ -168,7 +168,7 @@ let testEncodeFieldsDifferentIndexingModes () =
               FieldPack.NeverIndexed { Field.Name = "authorization"; Value = "Bearer token123" }
               FieldPack.HuffmanCoded { Field.Name = "user-agent"; Value = "FryProxy/1.0" } ]
 
-        let writer = ArrayBufferWriter<byte>()
+        let writer = ArrayBufferWriter()
         let updatedTable = Encode.fields 42u Table.empty fields writer
 
         use stream = new MemoryStream(writer.WrittenMemory.ToArray())

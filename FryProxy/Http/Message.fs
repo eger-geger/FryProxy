@@ -1,10 +1,10 @@
 namespace FryProxy.Http
 
 open System
+open System.Buffers
 open System.Collections.Generic
 open System.IO
 open System.IO.Pipelines
-open System.Text
 open System.Threading
 open System.Threading.Tasks
 open FryProxy.IO
@@ -98,16 +98,16 @@ module Message =
         { msg with
             Header.Fields = msg.Header.Fields |> List.filter (fun f -> f.Name <> name) }
 
-    /// Encode the start line, fields, and terminating empty line to a pipe writer without flushing it.
-    let encodeHeaderToPipe (header: 'a MessageHeader) (pw: PipeWriter) =
+    /// Encode the start line, fields, and terminating empty line to a buffer writer without flushing it.
+    let encodeHeaderToPipe (header: 'a MessageHeader) (writer: byte IBufferWriter) =
         match box header.StartLine with
-        | :? RequestLine as line -> RequestLine.encodeToPipe line pw
-        | :? StatusLine as line -> StatusLine.encodeToPipe line pw
+        | :? RequestLine as line -> RequestLine.encodeToPipe line writer
+        | :? StatusLine as line -> StatusLine.encodeToPipe line writer
         | _ -> invalidArg (nameof header) "Unsupported message start line type."
 
-        Field.encodeListToPipe header.Fields pw
+        Field.encodeListToPipe header.Fields writer
 
-        do pw.Advance <| Tokens.encodeLineBreak (pw.GetSpan(2)) 0
+        do writer.Advance <| Tokens.encodeLineBreak (writer.GetSpan(2)) 0
 
 
     /// Encode a message body to a pipe writer and return its final flush result.
@@ -122,7 +122,7 @@ module Message =
     let inline encodeToPipeAsync (message: 'a Message) =
         pipeWriter {
             do! encodeHeaderToPipe message.Header
-            do! _.FlushAsync()
+            do! (fun (pw: PipeWriter) -> pw.FlushAsync())
             return! encodeBodyToPipeAsync message.Body
         }
 
@@ -144,11 +144,8 @@ module Message =
         | _ -> None
 
 
-    /// Serialize header to memory.
+    /// Serialize a header to memory.
     let serializeHeader (header: 'a MessageHeader) =
-        use buffer = new MemoryStream()
-        let writer = PipeWriter.Create(buffer)
-
-        do encodeHeaderToPipe header writer
-
-        buffer.ToArray()
+        let writer = ArrayBufferWriter<byte>()
+        encodeHeaderToPipe header writer
+        writer.WrittenSpan.ToArray()

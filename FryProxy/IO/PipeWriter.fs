@@ -1,5 +1,6 @@
 ﻿namespace FryProxy.IO
 
+open System.Buffers
 open System.IO.Pipelines
 open System.Threading.Tasks
 
@@ -7,23 +8,6 @@ open System.Threading.Tasks
 type WriterTask = PipeWriter -> FlushResult ValueTask
 
 module WriterTask =
-    
-    /// Executed encoding function on a temporary buffer and returns the result. Intended mainly for testing.
-    let inline encode (encoder: PipeWriter -> unit) =
-        task {
-            use stream = new System.IO.MemoryStream()
-            let writer = PipeWriter.Create(stream)
-
-            try
-                do encoder writer
-                let! _ = writer.FlushAsync()
-                ()
-            finally
-                do writer.Complete()
-
-            return stream.ToArray()
-        }
-
 
     /// Runs a synchronous encoder and flushes the bytes it staged in the pipe writer.
     let inline ofEncoder ([<InlineIfLambda>] encode: PipeWriter -> unit) (pw: PipeWriter) =
@@ -69,11 +53,19 @@ type PipeWriterBuilder() =
 
         WriterTask.bind writerTask binder
 
+    member inline this.Bind([<InlineIfLambda>] writer: byte IBufferWriter -> unit, [<InlineIfLambda>] binder) =
+        let writerTask pw =
+            writer (pw :> byte IBufferWriter)
+            ValueTask.FromResult <| FlushResult()
+
+        WriterTask.bind writerTask binder
+
     member inline _.ReturnFrom writer : WriterTask = writer
 
     member inline _.Return bytes : WriterTask = fun pw -> pw.WriteAsync bytes
 
-    member inline _.Return(writer: PipeWriter -> unit) : WriterTask = WriterTask.ofEncoder writer
+    member inline _.Return(writer: byte IBufferWriter -> unit) : WriterTask =
+        WriterTask.ofEncoder (fun pw -> writer (pw :> byte IBufferWriter))
 
     member inline _.For(sequence: seq<'T>, [<InlineIfLambda>] body: 'T -> WriterTask) = WriterTask.iter sequence body
 

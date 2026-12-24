@@ -82,7 +82,9 @@ let private encodeToPipeCases =
 
 [<TestCaseSource(nameof encodeToPipeCases)>]
 let testEncodeToPipe (header: ChunkHeader) =
-    WriterTask.encode (ChunkHeader.encodeToPipe header)
+    let writer = ArrayBufferWriter()
+    ChunkHeader.encodeToPipe header writer
+    writer.WrittenSpan.ToArray()
 
 let private parseChunkHeaderCases =
     [ TestCaseData("5;name=value\r\n")

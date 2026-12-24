@@ -5,7 +5,6 @@ open System.Buffers
 open System.Net.Http
 open System.Text
 open FryProxy.Http
-open FryProxy.IO
 open NUnit.Framework
 
 let private parseCases =
@@ -69,4 +68,6 @@ let private encodeToPipeCases =
 
 [<TestCaseSource(nameof encodeToPipeCases)>]
 let testEncodeToPipe (line: RequestLine) =
-    WriterTask.encode (RequestLine.encodeToPipe line)
+    let writer = ArrayBufferWriter()
+    RequestLine.encodeToPipe line writer
+    writer.WrittenSpan.ToArray()
