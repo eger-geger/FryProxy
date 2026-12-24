@@ -17,9 +17,6 @@ type RequestLine =
 
         member this.Version = this.Version
 
-        member this.Encode() =
-            $"{this.Method} {this.Target} HTTP/{this.Version}"
-
 [<RequireQualifiedAccess>]
 module RequestLine =
 
@@ -27,7 +24,7 @@ module RequestLine =
     let encodeToPipe (line: RequestLine) (pw: PipeWriter) =
         let methodSize = Encoding.UTF8.GetByteCount line.Method.Method
         let targetSize = Encoding.UTF8.GetByteCount line.Target
-        
+
         let size =
             4L // Space and line break
             + int64 methodSize

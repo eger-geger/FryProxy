@@ -69,25 +69,20 @@ let private tryParseCases =
 let testTryParse (bytes: byte array) =
     ChunkHeader.tryParse (ReadOnlySequence bytes)
 
-[<TestCase("5;name=value\r\n", ExpectedResult = "5;name=value")>]
-let testEncodeParsedHeader (line: string) =
-    ChunkHeader.tryParse (ReadOnlySequence(ascii line))
-    |> ValueOption.get
-    |> ChunkHeader.encode
-
 let private encodeToPipeCases =
     let tc name (header: ChunkHeader) (expected: string) =
         TestCaseData(header).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
 
     [ tc "zero size without extensions" { Size = 0UL; Extensions = [] } "0\r\n"
       tc "hexadecimal size with one extension" { Size = 175UL; Extensions = [ "name=value" ] } "AF;name=value\r\n"
-      
+
       tc "maximum size with multiple UTF-8 extensions"
       <| { Size = UInt64.MaxValue; Extensions = [ "name=value"; "label=café" ] }
       <| "FFFFFFFFFFFFFFFF;name=value;label=café\r\n" ]
 
 [<TestCaseSource(nameof encodeToPipeCases)>]
-let testEncodeToPipe (header: ChunkHeader) = WriterTask.encode (ChunkHeader.encodeToPipe header)
+let testEncodeToPipe (header: ChunkHeader) =
+    WriterTask.encode (ChunkHeader.encodeToPipe header)
 
 let private parseChunkHeaderCases =
     [ TestCaseData("5;name=value\r\n")

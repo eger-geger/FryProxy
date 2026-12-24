@@ -1,7 +1,6 @@
 ﻿namespace FryProxy.Http
 
 open System.Collections.Generic
-open System.IO
 open System.IO.Pipelines
 open System.Threading.Tasks
 open FryProxy.IO
@@ -26,23 +25,6 @@ module Chunk =
 
     /// Create an empty, trailing chunk.
     let empty = { Header = { Size = 0UL; Extensions = [] }; Body = Trailer [] }
-
-    /// Write a chunk to a stream copying its body from the buffer.
-    /// The number of copied bytes is determined by the chunk header.
-    let write (chunk: Chunk) (wr: StreamWriter) =
-        task {
-            do! wr.WriteLineAsync(chunk.Header.Encode())
-
-            match chunk.Body with
-            | Content bytes ->
-                do! wr.FlushAsync()
-                do! bytes.WriteAsync(wr.BaseStream)
-            | Trailer fields ->
-                for field in fields do
-                    do! wr.WriteLineAsync(field.Encode())
-
-            do! wr.WriteLineAsync()
-        }
 
     /// Encode a chunk to the pipe writer, including its header, body, and final line break.
     let encodeToPipeAsync (chunk: Chunk) =

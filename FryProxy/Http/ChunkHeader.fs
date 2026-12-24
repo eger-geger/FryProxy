@@ -15,9 +15,6 @@ module ChunkHeader =
     let create size extensions =
         { Size = size; Extensions = extensions }
 
-    /// Convert chunk size and extensions to string.
-    let encode { Size = size; Extensions = ext } : string = String.Join(';', $"{size:X}" :: ext)
-
     let inline private binarySize (header: ChunkHeader) =
         header.Extensions
         |> List.fold
@@ -219,8 +216,3 @@ module ChunkHeader =
                 |> tryParseExtensionList
                 |> ValueOption.map (create size)
             | ValueSome size -> ValueSome { Size = size; Extensions = [] }
-
-
-type ChunkHeader with
-
-    member header.Encode() = ChunkHeader.encode header

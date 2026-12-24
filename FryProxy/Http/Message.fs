@@ -79,10 +79,6 @@ module MessageBody =
 [<RequireQualifiedAccess>]
 module Message =
 
-    /// Message metadata writer.
-    let inline writer stream =
-        new StreamWriter(stream, Encoding.ASCII, -1, true, NewLine = "\r\n")
-
     /// Replace or add a header field in/to a message.
     let withField (fld: Field) (msg: _ Message) =
         let fields = msg.Header.Fields
@@ -102,42 +98,6 @@ module Message =
         { msg with
             Header.Fields = msg.Header.Fields |> List.filter (fun f -> f.Name <> name) }
 
-    /// Write chunked message content to stream.
-    let writeChunks (chunks: Chunk IAsyncEnumerable) wr =
-        task {
-            let it = chunks.GetAsyncEnumerator()
-
-            while! it.MoveNextAsync() do
-                do! Chunk.write it.Current wr
-
-            do! it.DisposeAsync()
-        }
-
-    /// Serialize header to memory.
-    let serializeHeader { StartLine = line; Fields = fields } =
-        use buffer = new MemoryStream()
-        use writer = writer buffer
-
-        do writer.WriteLine(line.Encode())
-
-        for h in fields do
-            writer.WriteLine(h.Encode())
-
-        do writer.WriteLine()
-        do writer.Flush()
-        buffer.ToArray()
-
-    /// Serialize message header to stream.
-    let inline writeHeader { StartLine = line; Fields = fields } (wr: StreamWriter) =
-        task {
-            do! wr.WriteLineAsync(line.Encode())
-
-            for h in fields do
-                do! wr.WriteLineAsync(Field.encode h)
-
-            do! wr.WriteLineAsync()
-        }
-
     /// Encode the start line, fields, and terminating empty line to a pipe writer without flushing it.
     let encodeHeaderToPipe (header: 'a MessageHeader) (pw: PipeWriter) =
         match box header.StartLine with
@@ -149,18 +109,6 @@ module Message =
 
         do pw.Advance <| Tokens.encodeLineBreak (pw.GetSpan(2)) 0
 
-
-    /// Write message body to a stream (writer).
-    let inline writeBody body (wr: StreamWriter) =
-        match body with
-        | Empty -> ValueTask.CompletedTask
-        | Sized content ->
-            ValueTask
-            <| task {
-                do! wr.FlushAsync()
-                do! content.WriteAsync wr.BaseStream
-            }
-        | Chunked(chunks) -> writeChunks chunks wr |> ValueTask
 
     /// Encode a message body to a pipe writer and return its final flush result.
     let inline encodeBodyToPipeAsync body pw =
@@ -194,3 +142,13 @@ module Message =
         match encoding with
         | Some "chunked" -> Some HasChunkedEncoding
         | _ -> None
+
+
+    /// Serialize header to memory.
+    let serializeHeader (header: 'a MessageHeader) =
+        use buffer = new MemoryStream()
+        let writer = PipeWriter.Create(buffer)
+
+        do encodeHeaderToPipe header writer
+
+        buffer.ToArray()

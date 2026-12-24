@@ -30,13 +30,11 @@ let inline failureResponse code message =
 /// Also, convert IO and parsing errors to failures with a status code.
 let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: IConnection) =
     task {
-        use serverWriter = Message.writer server.Stream
-
         let promptServer () =
             task {
                 try
-                    do! Message.writeHeader req.Header serverWriter
-                    do! serverWriter.FlushAsync()
+                    do Message.encodeHeaderToPipe req.Header server.Writer
+                    do! server.Writer.FlushAsync() |> ValueTask.ignore<_>
                 with
                 | :? IOTimeoutException -> do gatewayTimeout "sending request header"
                 | :? IOException as err -> do serviceUnavailable <| fmtFailure "sending request header" err
@@ -53,13 +51,11 @@ let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: ICon
 
         let transferBody (line: StatusLine) =
             task {
-                use clientWriter = Message.writer client.Stream
-                do! clientWriter.WriteLineAsync(StartLine.encode line)
-                do! clientWriter.WriteLineAsync()
-                do! clientWriter.FlushAsync()
+                do StatusLine.encodeToPipe line client.Writer
+                do! client.Writer.WriteAsync(Tokens.LineBreak) |> ValueTask.ignore<_>
 
                 try
-                    do! Message.writeBody req.Body serverWriter
+                    do! Message.encodeBodyToPipeAsync req.Body server.Writer |> ValueTask.ignore<_>
                 with
                 | ParseError err -> return badRequest $"Malformed request body: {err}"
                 | ReaderError(:? ReadTimeoutException) -> return requestTimeout "reading request body"

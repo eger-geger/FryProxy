@@ -14,8 +14,6 @@ type StatusLine =
     interface StartLine with
         member this.Version = this.Version
 
-        member this.Encode() =
-            $"HTTP/{this.Version} {this.Code} {this.Reason}"
 
 [<RequireQualifiedAccess>]
 module StatusLine =

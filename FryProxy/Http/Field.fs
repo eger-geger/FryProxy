@@ -52,9 +52,6 @@ module Field =
             else
                 Some(name, Encoding.UTF8.GetString(&valueBytes).Trim())
 
-    /// Encode HTTP field for transmission.
-    let inline encode { Name = name; Value = value } = $"{name}: {value}"
-
     /// Attempt to find HTTP header by name.
     let tryFind name (headers: Field list) =
         headers |> List.tryFind (fun h -> h.Name = name)
@@ -90,7 +87,3 @@ module Field =
     let inline encodeListToPipe (fields: Field List) pw =
         for field in fields do
             encodeToPipe field pw
-
-type Field with
-
-    member field.Encode() = Field.encode field

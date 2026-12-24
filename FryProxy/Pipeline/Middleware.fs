@@ -6,7 +6,6 @@ open System.Net
 open System.Net.Http
 open System.Threading.Tasks
 open FryProxy.Http
-open FryProxy.Extension
 open FryProxy.Http.Fields
 open FryProxy.Pipeline.RequestHandler
 

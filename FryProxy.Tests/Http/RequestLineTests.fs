@@ -47,19 +47,6 @@ let private parseCases =
 let testTryParse (bytes: byte array) =
     RequestLine.tryParse (ReadOnlySequence(bytes))
 
-[<TestCase("GET", "/", "1.0", ExpectedResult = "GET / HTTP/1.0")>]
-[<TestCase("OPTIONS", "*", "1.1", ExpectedResult = "OPTIONS * HTTP/1.1")>]
-[<TestCase("POST", "/checkout/", "1.1", ExpectedResult = "POST /checkout/ HTTP/1.1")>]
-[<TestCase("CONNECT", "google.com:80", "1.1", ExpectedResult = "CONNECT google.com:80 HTTP/1.1")>]
-[<TestCase("DELETE", "http://google.com", "1.1", ExpectedResult = "DELETE http://google.com HTTP/1.1")>]
-[<TestCase("HEAD",
-           "google.com/search?q=hello+world",
-           "1.1",
-           ExpectedResult = "HEAD google.com/search?q=hello+world HTTP/1.1")>]
-let testEncode (methodName: string) (target: string) (version: string) =
-    RequestLine.create (Version.Parse version) (HttpMethod.Parse methodName) target
-    |> StartLine.encode
-
 let private encodeToPipeCases =
     let tc name (line: RequestLine) (expected: string) =
         TestCaseData(line).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
@@ -81,4 +68,5 @@ let private encodeToPipeCases =
       <| "GET http://example.test/items?q=one HTTP/1.1\r\n" ]
 
 [<TestCaseSource(nameof encodeToPipeCases)>]
-let testEncodeToPipe (line: RequestLine) = WriterTask.encode (RequestLine.encodeToPipe line)
+let testEncodeToPipe (line: RequestLine) =
+    WriterTask.encode (RequestLine.encodeToPipe line)
