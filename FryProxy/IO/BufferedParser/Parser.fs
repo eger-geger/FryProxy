@@ -30,12 +30,12 @@ let inline map fn (parser: 'a Parser) : 'b Parser =
 let inline ignore p = map ignore p
 
 /// Unwrap parsed value option, failing parser when empty.
-let inline flatmap (fn: 'a -> 'b Option) (parser: Parser<'a>) : Parser<'b> =
+let inline requireValue (parser: 'b voption Parser) : 'b Parser =
     parser
     >> ParseResult.bind (fun struct (s, a) ->
-        match fn a with
-        | Some b -> ParseResult.unit (s, b)
-        | None -> ParseResult.error $"failed {typeof<'a>} -> {typeof<'b>}")
+        match a with
+        | ValueSome b -> ParseResult.unit (s, b)
+        | ValueNone -> ParseResult.error $"failed {typeof<'b voption>} -> {typeof<'b>}")
 
 /// Fail the parser unless parsed value satisfies given condition.
 let inline must msg cond parser : Parser<_> =
@@ -51,9 +51,9 @@ let inline must msg cond parser : Parser<_> =
 let inline commit (parser: _ Parser) struct (reader, state) : _ ParseResult =
     parser (struct (reader, state))
     |> ParseResult.bind (function
-        | struct (Running 0u, _) as result -> ParseResult.unit result
-        | struct (Yielded _, _) as result -> ParseResult.unit result
-        | struct (Running offset, a) ->
+        | Running 0u, _ as result -> ParseResult.unit result
+        | Yielded _, _ as result -> ParseResult.unit result
+        | Running offset, a ->
             reader.DiscardAsync(uint64 offset)
             |> ReadError.task
             |> ValueTask.ofTask

@@ -9,6 +9,23 @@ open FsUnit
 open NUnit.Framework
 
 [<Test>]
+let ``parser requireValue unwraps value some`` () =
+    task {
+        use cnx = StreamPipe.Borrow(new MemoryStream())
+        let! value = Parser.unit (ValueSome 42) |> Parser.requireValue |> Parser.run cnx.Reader
+        value |> should equal 42
+    }
+
+[<Test>]
+let ``parser requireValue fails on value none`` () : Task =
+    Assert.ThrowsAsync<ParseError>(fun () ->
+        task {
+            use cnx = StreamPipe.Borrow(new MemoryStream())
+            let! _ = Parser.unit (ValueNone: int voption) |> Parser.requireValue |> Parser.run cnx.Reader
+            return ()
+        })
+
+[<Test>]
 let ``parser discard skips bytes`` () =
     task {
         let source = [| 1uy; 2uy; 3uy; 4uy; 5uy |]

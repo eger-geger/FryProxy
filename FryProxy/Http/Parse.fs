@@ -19,12 +19,12 @@ let field: Field Parser =
     bufferedParser {
         let! name, value =
             Parser.decodeThrough '\n'B Field.trySplitNameValue
-            |> Parser.flatmap id
+            |> Parser.requireValue
             |> Parser.commit
 
         let! folds =
             Parser.decodeThrough '\n'B Field.tryFoldedLine
-            |> Parser.flatmap id
+            |> Parser.requireValue
             |> Parser.eager
             |> Parser.commit
 
@@ -36,14 +36,14 @@ let fields: Parser<Field list> = field |> Parser.eager
 
 /// Consume HTTP request first line.
 let requestLine: Parser<RequestLine> =
-    Parser.decodeThrough '\n'B (RequestLine.tryParse >> voption.toOption)
-    |> Parser.flatmap id
+    Parser.decodeThrough '\n'B RequestLine.tryParse
+    |> Parser.requireValue
     |> Parser.commit
 
 /// Consume HTTP response first line.
 let statusLine: StatusLine Parser =
-    Parser.decodeThrough '\n'B (StatusLine.tryParse >> voption.toOption)
-    |> Parser.flatmap id
+    Parser.decodeThrough '\n'B StatusLine.tryParse
+    |> Parser.requireValue
     |> Parser.commit
 
 /// Consume "Continue" status line.
@@ -51,10 +51,9 @@ let continueLine: Parser<StatusLine> =
     let tryContinueLine =
         StatusLine.tryParse
         >> ValueOption.bind (fun line -> if line.Code = 100us then ValueSome line else ValueNone)
-        >> ValueOption.toOption
 
     bufferedParser {
-        let! line = Parser.decodeThrough '\n'B tryContinueLine |> Parser.flatmap id |> Parser.commit
+        let! line = Parser.decodeThrough '\n'B tryContinueLine |> Parser.requireValue |> Parser.commit
         do! emptyLine
         return line
     }
@@ -74,8 +73,8 @@ let responseHeader: ResponseHeader Parser = parseHeader statusLine
 
 /// Consume chunk size and list of extensions preceding its content.
 let chunkHeader: ChunkHeader Parser =
-    Parser.decodeThrough '\n'B (ChunkHeader.tryParse >> voption.toOption)
-    |> Parser.flatmap id
+    Parser.decodeThrough '\n'B ChunkHeader.tryParse
+    |> Parser.requireValue
     |> Parser.commit
 
 /// Consume single HTTP chunk.

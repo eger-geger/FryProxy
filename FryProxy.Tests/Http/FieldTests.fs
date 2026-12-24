@@ -80,11 +80,11 @@ type FieldTests() =
     member this.testDecodeValue(value) = Field.splitValues value
 
     static member private decodeFieldCases =
-        let success (line: string) header =
-            TestCaseData(line, ExpectedResult = Some header)
+        let success (line: string) (header: string * string) =
+            TestCaseData(line, ExpectedResult = ValueSome header)
 
         let failure (line: string) =
-            TestCaseData(line, ExpectedResult = None)
+            TestCaseData(line, ExpectedResult = (ValueNone: (string * string) voption))
 
         seq {
             yield failure ""
@@ -111,15 +111,15 @@ type FieldTests() =
         Field.trySplitNameValue (ReadOnlySequence(Encoding.UTF8.GetBytes line))
 
     static member private foldedLineCases =
-        let case (line: string) expected =
+        let case (line: string) (expected: string voption) =
             TestCaseData(line, ExpectedResult = expected)
 
         seq {
-            yield case "" None
-            yield case "Accept: application/json\r\n" None
-            yield case " application/json\r\n" (Some "application/json")
-            yield case "\t application/json \r\n" (Some "application/json")
-            yield case " café\r\n" (Some "café")
+            yield case "" ValueNone
+            yield case "Accept: application/json\r\n" ValueNone
+            yield case " application/json\r\n" (ValueSome "application/json")
+            yield case "\t application/json \r\n" (ValueSome "application/json")
+            yield case " café\r\n" (ValueSome "café")
         }
 
     [<TestCaseSource(nameof FieldTests.foldedLineCases)>]

@@ -30,26 +30,26 @@ module Field =
         let mutable first = 0uy
 
         if reader.TryRead(&first) && (first = ' 'B || first = '\t'B) then
-            Some(Encoding.UTF8.GetString(&line).Trim())
+            ValueSome(Encoding.UTF8.GetString(&line).Trim())
         else
-            None
+            ValueNone
 
     /// Split a UTF-8 encoded field line at its first colon, trimming both parts.
-    /// Returns None when the colon is missing or the trimmed field name is empty.
+    /// Returns ValueNone when the colon is missing or the trimmed field name is empty.
     let trySplitNameValue (line: byte ReadOnlySequence) =
         let mutable reader = SequenceReader(line)
         let mutable name = ReadOnlySequence.Empty
 
         if not (reader.TryReadTo(&name, ':'B)) then
-            None
+            ValueNone
         else
             let valueBytes = reader.UnreadSequence
             let name = Encoding.UTF8.GetString(&name).Trim()
 
             if String.IsNullOrWhiteSpace name then
-                None
+                ValueNone
             else
-                Some(name, Encoding.UTF8.GetString(&valueBytes).Trim())
+                ValueSome(name, Encoding.UTF8.GetString(&valueBytes).Trim())
 
     /// Attempt to find HTTP header by name.
     let tryFind name (headers: Field list) =
