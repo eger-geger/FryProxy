@@ -48,6 +48,7 @@
         <Compile Include="Extension\PipeReader.fs" />
         <Compile Include="Lib\RangeList.fs"/>
         <Compile Include="Lib\DisposableStack.fs" />
+        <Compile Include="Lib\PooledList.fs" />
         <Compile Include="IO\IByteBuffer.fs"/>
         <Compile Include="IO\IConsumable.fs"/>
         <Compile Include="IO\Connection.fs" />
