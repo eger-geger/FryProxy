@@ -4,6 +4,7 @@ module FryProxy.Tests.Http.TypedFieldTests
 
 open System
 open System.Buffers
+open System.Net
 open System.Runtime.CompilerServices
 open System.Text
 open FryProxy.Http.TypedField
@@ -78,8 +79,9 @@ let testContentTypeFieldStringProperties () =
     field.ToString() |> should equal "Content-Type: application/json"
 
 let private tryParseIntoSuccessCases =
-    let tc (name: string) (line: byte ReadOnlyMemory) (expected: TypedField) =
-        TestCaseData(line, expected.Name.Length + expected.Value.Length).Returns(ValueSome expected).SetName(name)
+    let tc (name: string) (line: byte ReadOnlyMemory) (field: TypedField) =
+        let expected: Result<TypedField, HttpStatusCode> = Ok field
+        TestCaseData(line, field.Name.Length + field.Value.Length).Returns(expected).SetName(name)
 
     let tokenChars =
         "!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -90,6 +92,11 @@ let private tryParseIntoSuccessCases =
       tc "obs-text field value" [| 'X'B; ':'B; 0x80uy |] (TypedField.createGeneric (ascii "X") [| 0x80uy |])
       tc "UTF-8 field value" (utf8 "X-Trace: café") (TypedField.createGeneric (ascii "X-Trace") (utf8 "café"))
       tc "generic field" (ascii "X-Trace: sample") (TypedField.createGeneric (ascii "X-Trace") (ascii "sample"))
+      tc "generic field with terminal LF" (ascii "X-Trace: sample\n")
+      <| (TypedField.createGeneric (ascii "X-Trace") (ascii "sample"))
+
+      tc "typed field with terminal CRLF" (ascii "Host:value\r\n")
+      <| (TypedField.createTyped FieldType.Host (ascii "value"))
 
       tc "field name containing all RFC token characters" (ascii $"{tokenChars}:v")
       <| (TypedField.createGeneric (ascii tokenChars) (ascii "v"))
@@ -107,34 +114,33 @@ let private tryParseIntoSuccessCases =
       <| (TypedField.createTyped FieldType.ContentType (ascii "application/json")) ]
 
 let private tryParseIntoFailureCases =
-    let tc (name: string) (line: string) =
-        TestCaseData(utf8 line, 32).Returns(ValueNone: TypedField ValueOption).SetName(name)
+    let tc (name: string) (line: byte ReadOnlyMemory) (destinationLength: int) (status: HttpStatusCode) =
+        let expected: Result<TypedField, HttpStatusCode> = Error status
+        TestCaseData(line, destinationLength).Returns(expected).SetName(name)
 
-    [ tc "field without colon" "Host"
-      tc "field without name" ":value"
-      tc "leading whitespace before field name" " Accept: value"
-      tc "whitespace before colon" "Accept : value"
-      tc "space in field name" "A B: value"
-      tc "tab in field name" "A\t: value"
-      tc "non-ASCII field name" "café: value"
-      tc "NUL in field value" "X: bad\u0000value"
-      tc "DEL in field value" "X: bad\u007fvalue"
-      tc "carriage return in field value" "X: bad\rvalue"
-      tc "line feed in field value" "X: bad\nvalue" ]
+    let badRequest (name: string) (line: string) =
+        tc name (utf8 line) 32 HttpStatusCode.BadRequest
+
+    [ badRequest "field without colon" "Host"
+      badRequest "field without name" ":value"
+      badRequest "leading whitespace before field name" " Accept: value"
+      badRequest "whitespace before colon" "Accept : value"
+      badRequest "space in field name" "A B: value"
+      badRequest "tab in field name" "A\t: value"
+      badRequest "non-ASCII field name" "café: value"
+      badRequest "NUL in field value" "X: bad\u0000value"
+      badRequest "DEL in field value" "X: bad\u007fvalue"
+      badRequest "carriage return in field value" "X: bad\rvalue"
+      badRequest "line feed in field value" "X: bad\nvalue"
+
+      tc "generic field destination too small" (ascii "X:a") 1 HttpStatusCode.RequestHeaderFieldsTooLarge
+      tc "typed field destination too small" (ascii "Host:value") 8 HttpStatusCode.RequestHeaderFieldsTooLarge ]
 
 [<TestCaseSource(nameof tryParseIntoSuccessCases)>]
 [<TestCaseSource(nameof tryParseIntoFailureCases)>]
-let testTryParseIntoMatchesExpectedValue (line: byte ReadOnlyMemory) (destinationLength: int) =
+let testTryParseIntoMatchesExpectedResult (line: byte ReadOnlyMemory) (destinationLength: int) =
     let destination = Memory(Array.zeroCreate destinationLength)
     TypedField.tryParseInto destination (ReadOnlySequence line)
-
-[<TestCase("X:a", 1, TestName = "generic field destination too small")>]
-[<TestCase("Host:value", 8, TestName = "typed field destination too small")>]
-let testTryParseIntoThrowsWhenDestinationIsTooSmall (line: string) (destinationLength: int) =
-    let destination = Memory(Array.zeroCreate destinationLength)
-
-    (fun () -> ignore <| TypedField.tryParseInto destination (ReadOnlySequence(utf8 line)))
-    |> should throw typeof<ArgumentException>
 
 [<Test>]
 let testManagedSizeReportsStructAndMemoryDescriptors () =

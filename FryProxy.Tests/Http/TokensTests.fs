@@ -73,8 +73,26 @@ let testIsTokenSequence (bytes: byte array) =
 [<TestCase("text \t ", ExpectedResult = "text")>]
 [<TestCase(" text \t", ExpectedResult = " text")>]
 [<TestCase("text\r\n", ExpectedResult = "text\r\n")>]
-let testTrimSuffix (input: string) =
-    Tokens.trimSuffix (fun v -> v = ' 'B || v = '\t'B) (ReadOnlySequence(ascii input))
+let testTrimSuffixWhile (input: string) =
+    Tokens.trimSuffixWhile (fun v -> v = ' 'B || v = '\t'B) (ReadOnlySequence(ascii input))
+    |> fun result -> Encoding.ASCII.GetString(result.ToArray())
+
+[<TestCase("", '\n'B, ExpectedResult = "")>]
+[<TestCase("text", '\n'B, ExpectedResult = "text")>]
+[<TestCase("text\n", '\n'B, ExpectedResult = "text")>]
+[<TestCase("text\n\n", '\n'B, ExpectedResult = "text\n")>]
+let testTrimSuffixByte (input: string) (suffix: byte) =
+    Tokens.trimSuffixByte suffix (ReadOnlySequence(ascii input))
+    |> fun result -> Encoding.ASCII.GetString(result.ToArray())
+
+[<TestCase("", ExpectedResult = "")>]
+[<TestCase("text", ExpectedResult = "text")>]
+[<TestCase("text\n", ExpectedResult = "text")>]
+[<TestCase("text\r\n", ExpectedResult = "text")>]
+[<TestCase("text\r", ExpectedResult = "text\r")>]
+[<TestCase("text\n\n", ExpectedResult = "text\n")>]
+let testTrimLineBreak (input: string) =
+    Tokens.trimLineBreak (ReadOnlySequence(ascii input))
     |> fun result -> Encoding.ASCII.GetString(result.ToArray())
 
 [<TestCase("", ExpectedResult = true)>]

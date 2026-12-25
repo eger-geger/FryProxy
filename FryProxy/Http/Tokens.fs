@@ -73,7 +73,7 @@ let inline matchAll (predicate: byte -> bool) (seq: byte ReadOnlySequence) =
     ok
 
 /// Returns a slice of the sequence with all trailing bytes matching the predicate removed.
-let inline trimSuffix ([<InlineIfLambda>] predicate: byte -> bool) (seq: byte ReadOnlySequence) =
+let inline trimSuffixWhile ([<InlineIfLambda>] predicate: byte -> bool) (seq: byte ReadOnlySequence) =
     let mutable length = seq.Length
     let mutable trimming = true
 
@@ -86,6 +86,24 @@ let inline trimSuffix ([<InlineIfLambda>] predicate: byte -> bool) (seq: byte Re
             trimming <- false
 
     seq.Slice(0L, length)
+
+/// Returns the sequence with one matching trailing byte removed, or the original sequence when it is empty or ends with another byte.
+let inline trimSuffixByte (suffix: byte) (seq: byte ReadOnlySequence) =
+    if seq.Length < 1L then
+        seq
+    elif suffix = seq.Slice(seq.Length - 1L).FirstSpan[0] then
+        seq.Slice(0L, seq.Length - 1L)
+    else
+        seq
+
+/// Removes a terminal line break.
+let inline trimLineBreak (seq: byte ReadOnlySequence) =
+    let trimmed = (trimSuffixByte '\n'B seq)
+
+    if trimmed.Length < seq.Length then
+        trimSuffixByte '\r'B trimmed
+    else
+        trimmed
 
 /// Reads bytes up to the next SP or HTAB and advances past the complete contiguous separator run.
 /// Returns false if no separator is present.

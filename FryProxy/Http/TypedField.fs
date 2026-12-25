@@ -4,8 +4,10 @@
 
 open System
 open System.Buffers
+open System.Net
 open System.Text
 
+/// Identifies a field name represented by a shared canonical name in the typed-field table.
 type FieldType =
     | Host = 0uy
     | ContentLength = 1uy
@@ -34,22 +36,34 @@ type FieldType =
     | UserAgent = 24uy
     | Via = 25uy
 
+/// Indicates whether a field uses a shared known name or carries its own name memory.
 [<Struct>]
 type FieldKind =
+    /// The field name is not represented by a `FieldType` entry.
     | Generic
+    /// The field name is represented by the specified shared `FieldType` entry.
     | Typed of FieldType
 
+/// Zero heap representation of an HTTP field. Allow using shared memory for common field names and values.
 [<Struct; CustomEquality; NoComparison>]
 type TypedField =
-    { Kind: FieldKind
-      Name: byte ReadOnlyMemory
-      Value: byte ReadOnlyMemory }
+    {
+        /// Indicates whether the name is shared through a known `FieldType` or stored as a generic name.
+        Kind: FieldKind
+        /// The field name bytes. Typed fields normally refer to their canonical name in `Names`.
+        Name: byte ReadOnlyMemory
+        /// The field value bytes.
+        Value: byte ReadOnlyMemory
+    }
 
+    /// Decodes the field name as ASCII.
     member field.NameString = Encoding.ASCII.GetString field.Name.Span
 
+    /// Decodes the field value as UTF-8. Use `Value` when byte-preserving access is required.
     member field.ValueString = Encoding.UTF8.GetString field.Value.Span
 
-    member field.UniqueSize =
+    /// Gets the number of field-name and field-value bytes stored for this field.
+    member field.RentedSize =
         match field.Kind with
         | Generic -> field.Name.Length + field.Value.Length
         | Typed _ -> field.Value.Length
@@ -80,12 +94,14 @@ type TypedField =
 
         hash.ToHashCode()
 
+    /// Formats the field as `name: value`, decoding its name as ASCII and value as UTF-8.
     override field.ToString() =
         $"{field.NameString}: {field.ValueString}"
 
 module TypedField =
 
-    let Names =
+    /// Canonical byte names indexed by `FieldType` numeric value; internal so callers cannot mutate the table.
+    let internal Names =
         [| ReadOnlyMemory "Host"B
            ReadOnlyMemory "Content-Length"B
            ReadOnlyMemory "Accept"B
@@ -113,15 +129,18 @@ module TypedField =
            ReadOnlyMemory "User-Agent"B
            ReadOnlyMemory "Via"B |]
 
+    /// Gets the canonical name memory for a known field type.
+    let typedName (fieldType: FieldType) = Names[int fieldType]
 
-    let inline typedName (fieldType: FieldType) = Names[int fieldType]
-
+    /// Creates a field with its own name and value memories; the supplied memories are retained without copying.
     let inline createGeneric name value =
         { Kind = Generic; Name = name; Value = value }
 
-    let inline createTyped fieldType value =
+    /// Creates a field using the shared canonical name for `fieldType` and the supplied value memory.
+    let createTyped fieldType value =
         { Kind = Typed fieldType; Value = value; Name = Names[int fieldType] }
 
+    /// Returns whether a byte is SP or HTAB.
     let inline isSpace (value: byte) = value = ' 'B || value = '\t'B
 
     /// Returns whether a byte is allowed in an HTTP field value: HTAB, SP, visible ASCII, or obs-text (RFC 9110 Section 5.5).
@@ -130,36 +149,42 @@ module TypedField =
 
     let inline private tryReadFieldValue (value: byte ReadOnlySequence outref) (reader: byte SequenceReader byref) =
         do ignore <| reader.AdvancePastAny Tokens.SpaceBytes.Span
-        value <- Tokens.trimSuffix isSpace reader.UnreadSequence
+        value <- Tokens.trimSuffixWhile isSpace reader.UnreadSequence
         Tokens.matchAll isValueChar value
 
     let inline private tryReadFieldName (name: byte ReadOnlySequence outref) (reader: byte SequenceReader byref) =
         reader.TryReadTo(&name, ':'B) && Tokens.isTokenSequence name && not name.IsEmpty
 
+    /// Copies a sequence into the beginning of `mem` and returns the memory slice containing the copied bytes.
+    /// The destination must be at least as large as the sequence.
     let inline copyToMemory (mem: byte Memory) (seq: byte ReadOnlySequence) : byte Memory =
         let staging = mem.Slice(0, int seq.Length)
         seq.CopyTo(staging.Span)
         staging
 
+    /// Finds a known field name case-insensitively, returning its canonical name memory;
+    /// otherwise returns `Generic` with the supplied name memory.
     let detectFieldKind (name: byte Memory) : struct (FieldKind * byte ReadOnlyMemory) =
         match Array.FindIndex(Names, (fun typed -> Ascii.EqualsIgnoreCase(typed.Span, name.Span))) with
         | -1 -> Generic, name
         | index -> Typed(LanguagePrimitives.EnumOfValue(byte index)), Names[index]
 
-    let tryParseInto (mem: byte Memory) (line: byte ReadOnlySequence) : TypedField ValueOption =
-        let mutable reader = SequenceReader(line)
+    /// Parses an HTTP field line, optionally terminated by LF or CRLF, into a typed field while reusing canonical names.
+    /// Returns `BadRequest` for invalid syntax or `RequestHeaderFieldsTooLarge` when the supplied memory is insufficient.
+    let tryParseInto (mem: byte Memory) (seq: byte ReadOnlySequence) : Result<TypedField, HttpStatusCode> =
+        let mutable reader = SequenceReader(Tokens.trimLineBreak seq)
         let mutable nameSlice = ReadOnlySequence.Empty
         let mutable valueSlice = ReadOnlySequence.Empty
 
         if not (tryReadFieldName &nameSlice &reader && tryReadFieldValue &valueSlice &reader) then
-            ValueNone
+            Error HttpStatusCode.BadRequest
         elif int64 mem.Length < nameSlice.Length + valueSlice.Length then
-            invalidArg (nameof mem) "Insufficient destination size"
+            Error HttpStatusCode.RequestHeaderFieldsTooLarge
         else
             match detectFieldKind (copyToMemory mem nameSlice) with
             | Generic, name ->
                 let value = copyToMemory (mem.Slice(name.Length)) valueSlice
-                ValueSome { Kind = Generic; Name = name; Value = value }
+                Ok { Kind = Generic; Name = name; Value = value }
             | Typed _ as kind, name ->
                 let value = copyToMemory mem valueSlice
-                ValueSome { Kind = kind; Name = name; Value = value }
+                Ok { Kind = kind; Name = name; Value = value }
