@@ -30,12 +30,11 @@ let inline map fn (parser: 'a Parser) : 'b Parser =
 let inline ignore p = map ignore p
 
 /// Unwrap parsed value option, failing parser when empty.
-let inline requireValue (parser: 'b voption Parser) : 'b Parser =
+let inline requireValue (parser: 'a voption Parser) : 'a Parser =
     parser
-    >> ParseResult.bind (fun struct (s, a) ->
-        match a with
-        | ValueSome b -> ParseResult.unit (s, b)
-        | ValueNone -> ParseResult.error $"failed {typeof<'b voption>} -> {typeof<'b>}")
+    >> ParseResult.bind (function
+        | s, ValueSome a -> ParseResult.unit (s, a)
+        | _, ValueNone -> ParseResult.error $"failed {typeof<'a voption>} -> {typeof<'a>}")
 
 /// Fail the parser unless parsed value satisfies given condition.
 let inline must msg cond parser : Parser<_> =

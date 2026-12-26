@@ -140,11 +140,11 @@ module TypedField =
     let typedName (fieldType: FieldType) = Names[int fieldType]
 
     /// Creates a field with its own name and value memories; the supplied memories are retained without copying.
-    let inline createGeneric name value =
+    let inline generic name value =
         { Kind = Generic; Name = name; Value = value }
 
     /// Creates a field using the shared canonical name for `fieldType` and the supplied value memory.
-    let createTyped fieldType value =
+    let typed fieldType value =
         { Kind = Typed fieldType; Value = value; Name = Names[int fieldType] }
 
     /// Returns whether a byte is SP or HTAB.
@@ -195,3 +195,19 @@ module TypedField =
             | Typed _ as kind, name ->
                 let value = copyToMemory mem valueSlice
                 Ok { Kind = kind; Name = name; Value = value }
+
+    /// Validates and copies a folded field-value continuation into the destination memory.
+    /// Returns the number of copied bytes (excluding a terminal line break), or zero when the input is not a continuation.
+    /// Returns `BadRequest` for invalid field-value bytes and `RequestHeaderFieldsTooLarge` when the destination is too small.
+    let tryParseFoldedValueInto (mem: byte Memory) (seq: byte ReadOnlySequence) : Result<int, HttpStatusCode> =
+        let value = Tokens.trimLineBreak seq
+
+        if value.IsEmpty || not (isSpace value.FirstSpan[0]) then
+            Ok 0
+        elif not (Tokens.matchAll isValueChar value) then
+            Error HttpStatusCode.BadRequest
+        elif int64 mem.Length < value.Length then
+            Error HttpStatusCode.RequestHeaderFieldsTooLarge
+        else
+            do value.CopyTo mem.Span
+            Ok(int value.Length)

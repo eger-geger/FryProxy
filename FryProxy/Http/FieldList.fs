@@ -5,6 +5,8 @@ open System.Buffers
 open System.Net
 open FryProxy.Lib
 
+#nowarn FS3391
+
 [<Struct>]
 type private FieldLease =
     { Used: int
@@ -111,6 +113,42 @@ type FieldList(pool: PoolFactory) =
                 | err ->
                     do lease.Dispose()
                     err
+
+    /// <summary>Parses a folded continuation and appends it to the last field.</summary>
+    /// <param name="seq">The continuation bytes, optionally terminated by LF or CRLF.</param>
+    /// <returns>Whether a continuation was appended, or an HTTP status code when the continuation is invalid.</returns>
+    member _.TryParseFoldedValue(seq: byte ReadOnlySequence) : Result<bool, HttpStatusCode> =
+        let struct (index, field) =
+            if fields.Length = 0 then
+                invalidOp "Cannot append a folded continuation without a preceding field."
+            else
+                struct (fields.Length - 1, fields[fields.Length - 1])
+
+        if seq.Length > int64 Int32.MaxValue then
+            Error HttpStatusCode.RequestHeaderFieldsTooLarge
+        elif field.Value.Length > Int32.MaxValue - int seq.Length then
+            Error HttpStatusCode.RequestHeaderFieldsTooLarge
+        else
+            let lease = bytes.Rent(field.Value.Length + int seq.Length)
+
+            match TypedField.tryParseFoldedValueInto (lease.Memory.Slice(field.Value.Length)) seq with
+            | Error status ->
+                do lease.Dispose()
+                Error status
+            | Ok 0 ->
+                do lease.Dispose()
+                Ok false
+            | Ok foldLen ->
+                let value = lease.Memory.Slice(0, field.Value.Length + foldLen)
+                try
+                    rented.Append { Used = value.Length; Owner = lease }
+                with _ ->
+                    lease.Dispose()
+                    reraise ()
+                
+                do field.Value.CopyTo(lease.Memory)
+                fields[index] <- { field with Value = value }
+                Ok true
 
     /// Encodes each HTTP field line into a buffer writer without flushing.
     member inline _.EncodeTo(wr: byte IBufferWriter) =
