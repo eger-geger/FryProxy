@@ -82,9 +82,7 @@ let testParseStatusLine (input: string) =
 
 let private createDefaultCases =
     [ TestCaseData(200us).Returns({ Version = HTTP11; Code = 200us; Reason = "OK" }).SetName("200 OK")
-      TestCaseData(404us)
-          .Returns({ Version = HTTP11; Code = 404us; Reason = "Not Found" })
-          .SetName("404 Not Found") ]
+      TestCaseData(404us).Returns({ Version = HTTP11; Code = 404us; Reason = "Not Found" }).SetName("404 Not Found") ]
 
 [<TestCaseSource(nameof createDefaultCases)>]
 let testCreateDefault (code: uint16) = StatusLine.createDefault code

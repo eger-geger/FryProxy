@@ -13,17 +13,17 @@ open FryProxy.IO.BufferedParser
 open FryProxy.Pipeline.Failures
 open FryProxy.Pipeline.RequestHandler
 
-
 #nowarn "0064"
+
 let inline connectionAware () : #IClientConnectionAware<'T> & #IUpstreamConnectionAware<'T> = new 'T()
 
 let inline failureResponse code message =
     let ctx = connectionAware ()
     let resp = Response.plainText (uint16 code) message
 
-    match resp.Header.StartLine.Code with
+    match resp.Header.StatusLine.Code with
     | status when status >= 500us -> resp, ctx.WithKeepUpstreamConnection false
-    | status when status >= 400us -> Message.withField Connection.CloseField resp, ctx.WithKeepClientConnection false
+    | status when status >= 400us -> Response.withField Connection.CloseField resp, ctx.WithKeepClientConnection false
     | _ -> resp, ctx
 
 /// Prompt before sending the request body and send it only after receiving the confirmation ("Continue").
@@ -33,7 +33,7 @@ let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: ICon
         let promptServer () =
             task {
                 try
-                    do Message.encodeHeaderToPipe req.Header server.Writer
+                    do Request.encodeHeaderToPipe req.Header server.Writer
                     do! server.Writer.FlushAsync() |> ValueTask.ignore<_>
                 with
                 | :? IOTimeoutException -> do gatewayTimeout "sending request header"
@@ -73,7 +73,7 @@ let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: ICon
 let writeRequestPlain (req: RequestMessage) (server: IConnection) =
     task {
         try
-            do! Message.encodeToPipeAsync req server.Writer |> ValueTask.ignore<_>
+            do! Request.encodeToPipeAsync req server.Writer |> ValueTask.ignore<_>
         with
         | ParseError err -> return badRequest $"Malformed request body: {err}"
         | ReaderError(:? ReadTimeoutException) -> return requestTimeout "reading request body"
@@ -162,7 +162,7 @@ let executePipelineIO (pipeline: 'ctx RequestHandler) (client: IConnection) =
 
     task {
         let! response, ctx = respond ()
-        do! Message.encodeToPipeAsync response client.Writer |> ValueTask.ignore<_>
+        do! Response.encodeToPipeAsync response client.Writer |> ValueTask.ignore<_>
         return ctx
     }
 

@@ -53,23 +53,30 @@ let continueLine: Parser<StatusLine> =
         >> ValueOption.bind (fun line -> if line.Code = 100us then ValueSome line else ValueNone)
 
     bufferedParser {
-        let! line = Parser.decodeThrough '\n'B tryContinueLine |> Parser.requireValue |> Parser.commit
+        let! line =
+            Parser.decodeThrough '\n'B tryContinueLine
+            |> Parser.requireValue
+            |> Parser.commit
+
         do! emptyLine
         return line
     }
 
-let parseHeader lineParser =
+/// Consume request line and HTTP headers.
+let requestHeader: RequestHeader Parser =
     bufferedParser {
-        let! line = lineParser
+        let! line = requestLine
         let! fields = fields
-        return { StartLine = line; Fields = fields }
+        return { RequestLine = line; Fields = fields }
     }
 
-/// Consume request line and HTTP headers.
-let requestHeader: RequestHeader Parser = parseHeader requestLine
-
 /// Consume response line and HTTP headers.
-let responseHeader: ResponseHeader Parser = parseHeader statusLine
+let responseHeader: ResponseHeader Parser =
+    bufferedParser {
+        let! line = statusLine
+        let! fields = fields
+        return { StatusLine = line; Fields = fields }
+    }
 
 /// Consume chunk size and list of extensions preceding its content.
 let chunkHeader: ChunkHeader Parser =
@@ -88,7 +95,7 @@ let chunk: Chunk Parser =
             else
                 Parser.bytes header.Size |> Parser.map Content
 
-        return { Header = header; Body = body }
+        return { ChunkHeader = header; Body = body }
     }
 
 /// Parse chunked content.
@@ -96,7 +103,7 @@ let chunkedBody: MessageBody Parser =
     let someChunk =
         bufferedParser {
             let! c = chunk
-            return ValueSome struct (c.Header.Size, c)
+            return ValueSome struct (c.ChunkHeader.Size, c)
         }
 
     let tryChunk (prev: uint64 voption) =
@@ -111,23 +118,26 @@ let chunkedBody: MessageBody Parser =
 
     Parser.unfold tryChunk |> Parser.map (fun enum -> enum.Select sndv |> Chunked)
 
-let parseMessage headerParser : _ Message Parser =
+let private parseBody fields =
+    match fields with
+    | Message.HasContentLength n when n > 0UL -> Parser.bytes n |> Parser.map Sized
+    | Message.HasChunkedEncoding -> chunkedBody
+    | _ -> Parser.unit Empty
+
+/// Consume HTTP request message.
+let request: RequestMessage Parser =
     bufferedParser {
-        let! header = headerParser
-
+        let! header = requestHeader
         do! emptyLine
-
-        let! body =
-            match header.Fields with
-            | Message.HasContentLength n when n > 0UL -> Parser.bytes n |> Parser.map Sized
-            | Message.HasChunkedEncoding -> chunkedBody
-            | _ -> Parser.unit Empty
-
+        let! body = parseBody header.Fields
         return { Header = header; Body = body }
     }
 
-/// Consume HTTP request message.
-let request: RequestMessage Parser = parseMessage requestHeader
-
 /// Consume HTTP response message.
-let response: ResponseMessage Parser = parseMessage responseHeader
+let response: ResponseMessage Parser =
+    bufferedParser {
+        let! header = responseHeader
+        do! emptyLine
+        let! body = parseBody header.Fields
+        return { Header = header; Body = body }
+    }

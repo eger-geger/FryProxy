@@ -12,4 +12,4 @@ type TransferEncoding =
         member this.Encode() = Field.joinValues this.TransferEncoding
 
         static member TryDecode(values: string) =
-            Some { TransferEncoding = values |> Field.splitValues |> List.map(_.ToLowerInvariant()) }
+            Some { TransferEncoding = values |> Field.splitValues |> List.map (_.ToLowerInvariant()) }

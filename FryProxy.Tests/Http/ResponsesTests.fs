@@ -1,5 +1,9 @@
 ﻿module FryProxy.Tests.Http.ResponsesTests
 
+open System
+open System.Buffers
+open System.IO
+open System.IO.Pipelines
 open System.Net.Http
 open System.Text
 
@@ -10,11 +14,30 @@ open FryProxy.Http.Fields
 open FsUnit
 open NUnit.Framework
 
+let private ascii (value: string) = Encoding.ASCII.GetBytes value
+
+let private buffer (bytes: byte[]) = MemoryByteSeq(bytes.AsMemory())
+
+let private responseHeader fields : ResponseHeader =
+    { StatusLine = StatusLine.create HTTP11 200us "OK"; Fields = fields }
+
+let private capture (encode: WriterTask) =
+    task {
+        use stream = new MemoryStream()
+        let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+
+        try
+            let! _ = encode writer
+            return stream.ToArray()
+        finally
+            writer.Complete()
+    }
+
 [<Test>]
 let traceTest () =
     let req: RequestMessage =
         { Header =
-            { StartLine = { Method = HttpMethod.Trace; Version = HTTP11; Target = "/" }
+            { RequestLine = { Method = HttpMethod.Trace; Version = HTTP11; Target = "/" }
               Fields =
                 [ FieldOf { Host = "localhost" }
                   FieldOf { MaxForwards = 5u }
@@ -31,10 +54,60 @@ let traceTest () =
 
     let resp: ResponseMessage =
         { Header =
-            { StartLine = StatusLine.createDefault 200us
+            { StatusLine = StatusLine.createDefault 200us
               Fields =
                 [ FieldOf ContentType.MessageHttp
                   FieldOf { ContentLength = uint64 responseBody.Length } ] }
           Body = MessageBody.Sized(MemoryByteSeq(responseBody)) }
 
     Response.trace req |> should equal resp
+
+let private headerCases =
+    [ TestCaseData(responseHeader []).Returns(ascii "HTTP/1.1 200 OK\r\n\r\n").SetName("response header without fields")
+      TestCaseData(responseHeader [ { Name = "Content-Length"; Value = "3" } ])
+          .Returns(ascii "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n")
+          .SetName("response header with fields") ]
+
+[<TestCaseSource(nameof headerCases)>]
+let testEncodeHeaderToPipe (header: ResponseHeader) =
+    let writer = ArrayBufferWriter()
+    Response.encodeHeaderToPipe header writer
+    writer.WrittenSpan.ToArray()
+
+[<Test>]
+let ``encodeToPipeAsync writes response header and body`` () =
+    task {
+        let message: ResponseMessage =
+            { Header = responseHeader [ { Name = "Content-Length"; Value = "7" } ]
+              Body = Sized(buffer <| ascii "payload") }
+
+        let! actual = capture (Response.encodeToPipeAsync message)
+
+        actual
+        |> should equal (ascii "HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\npayload")
+    }
+
+[<Test>]
+let ``encodeToPipeAsync stops after a canceled header flush`` () =
+    task {
+        let pipe = Pipe()
+
+        let message: ResponseMessage =
+            { Header = responseHeader [ { Name = "Content-Length"; Value = "4" } ]
+              Body = Sized(buffer <| ascii "body") }
+
+        pipe.Writer.CancelPendingFlush()
+
+        try
+            let! _ = Response.encodeToPipeAsync message pipe.Writer
+
+            let! read = pipe.Reader.ReadAsync()
+
+            read.Buffer.ToArray()
+            |> should equal (ascii "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n")
+
+            pipe.Reader.AdvanceTo(read.Buffer.End)
+        finally
+            pipe.Writer.Complete()
+            pipe.Reader.Complete()
+    }

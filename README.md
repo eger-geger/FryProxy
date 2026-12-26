@@ -124,19 +124,30 @@ content is copied explicitly.
 
 ```fsharp
 [<Struct>]
-type 'L MessageHeader when 'L :> StartLine = { StartLine: 'L; Fields: Field List }
+type RequestHeader =
+    { RequestLine: RequestLine
+      Fields: Field list }
+
+[<Struct>]
+type ResponseHeader =
+    { StatusLine: StatusLine
+      Fields: Field list }
 
 [<Struct>]
 type MessageBody =
     | Empty
     | Sized of Content: IByteBuffer
     | Chunked of Chunks: Chunk IAsyncEnumerable
-    
-[<Struct>]
-type 'L Message when 'L :> StartLine = { Header: 'L MessageHeader; Body: MessageBody }
 
-type RequestMessage = RequestLine Message
-type ResponseMessage = StatusLine Message
+[<Struct>]
+type RequestMessage =
+    { Header: RequestHeader
+      Body: MessageBody }
+
+[<Struct>]
+type ResponseMessage =
+    { Header: ResponseHeader
+      Body: MessageBody }
 ```
 
 ---

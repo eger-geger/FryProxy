@@ -10,11 +10,11 @@ type MaxForwards =
     interface IFieldModel<MaxForwards> with
 
         static member Name = "MaxForwards"
-        
+
         member this.Encode() = this.MaxForwards.ToString()
 
         static member TryDecode value =
             value
             |> UInt32.TryParse
             |> Option.ofAttempt
-            |> Option.map(fun v -> { MaxForwards = v })
+            |> Option.map (fun v -> { MaxForwards = v })

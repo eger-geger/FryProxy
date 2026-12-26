@@ -14,8 +14,8 @@ Thread.Sleep(Timeout.Infinite);
 
 return;
 
-async ValueTask<Tuple<Message<StatusLine>, DefaultContext>> LogRequestAndResponse(
-    Message<RequestLine> request, RequestHandler<DefaultContext> next
+async ValueTask<Tuple<ResponseMessage, DefaultContext>> LogRequestAndResponse(
+    RequestMessage request, RequestHandler<DefaultContext> next
 )
 {
     Console.WriteLine($"->{request}");

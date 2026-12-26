@@ -13,7 +13,7 @@ let executeRequest ct (host: string, port) (request: RequestMessage) =
 
         use cnx = StreamPipe.Borrow(client.GetStream())
 
-        do! Message.encodeToPipeAsync request cnx.Writer |> ValueTask.ignore<_>
+        do! Request.encodeToPipeAsync request cnx.Writer |> ValueTask.ignore<_>
         
         let! resp = Parser.run cnx.Reader Parse.response
 

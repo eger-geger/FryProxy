@@ -11,25 +11,25 @@ type ChunkBody =
     | Trailer of Fields: Field list
 
 [<Struct>]
-type Chunk = { Header: ChunkHeader; Body: ChunkBody }
+type Chunk = { ChunkHeader: ChunkHeader; Body: ChunkBody }
 
 module Chunk =
 
     /// Create a chunk from a byte buffer, using the buffer's size as the chunk size.
     let ofBuffer (buf: IByteBuffer) =
-        { Header = { Size = buf.Size; Extensions = [] }; Body = Content buf }
+        { ChunkHeader = { Size = buf.Size; Extensions = [] }; Body = Content buf }
 
     /// Create a chunk with a trailing header.
     let ofTrailer (fields: Field list) =
-        { Header = { Size = 0UL; Extensions = [] }; Body = Trailer fields }
+        { ChunkHeader = { Size = 0UL; Extensions = [] }; Body = Trailer fields }
 
     /// Create an empty, trailing chunk.
-    let empty = { Header = { Size = 0UL; Extensions = [] }; Body = Trailer [] }
+    let empty = { ChunkHeader = { Size = 0UL; Extensions = [] }; Body = Trailer [] }
 
     /// Encode a chunk to the pipe writer, including its header, body, and final line break.
     let encodeToPipeAsync (chunk: Chunk) =
         pipeWriter {
-            do! ChunkHeader.encodeToPipe chunk.Header
+            do! ChunkHeader.encodeToPipe chunk.ChunkHeader
 
             do!
                 match chunk.Body with

@@ -15,14 +15,14 @@ open NUnit.Framework
 let reqBody =
     MemoryByteSeq(Encoding.ASCII.GetBytes "How far can we you push humankind?")
 
-let traceRequest =
+let traceRequest: RequestMessage =
     { Header =
-        { StartLine = { Version = HTTP11; Method = HttpMethod.Trace; Target = "http://proxy.org/" }
+        { RequestLine = { Version = HTTP11; Method = HttpMethod.Trace; Target = "http://proxy.org/" }
           Fields =
             [ FieldOf { MaxForwards = 1u }
               FieldOf(ContentType.TextPlain(Encoding.ASCII))
               FieldOf { ContentLength = uint64 reqBody.Memory.Length } ] }
-      Message.Body = MessageBody.Sized reqBody }
+      Body = MessageBody.Sized reqBody }
 
 let defaultResponse = Response.emptyStatus HttpStatusCode.OK
 
@@ -38,12 +38,12 @@ let ``invokes next handler with updated value`` () =
         resp |> should equal defaultResponse
 
         ctx
-        |> should equal (traceRequest |> Message.withFieldOf { MaxForwards = 0u } |> ValueSome)
+        |> should equal (traceRequest |> Request.withFieldOf { MaxForwards = 0u } |> ValueSome)
     }
 
 [<Test>]
 let ``produces response when value is zero`` () =
-    let req = traceRequest |> Message.withFieldOf { MaxForwards = 0u }
+    let req = traceRequest |> Request.withFieldOf { MaxForwards = 0u }
 
     task {
         let! resp, ctx = Middleware.maxForwards req echoHandler
@@ -53,8 +53,8 @@ let ``produces response when value is zero`` () =
     }
 
 let notApplicableCases =
-    [ traceRequest |> Message.withoutField NameOf<MaxForwards>
-      { traceRequest with Header.StartLine.Method = HttpMethod.Get } ]
+    [ traceRequest |> Request.withoutField NameOf<MaxForwards>
+      { traceRequest with Header.RequestLine.Method = HttpMethod.Get } ]
 
 [<TestCaseSource(nameof notApplicableCases)>]
 let ``delegates to next handler`` req =

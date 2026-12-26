@@ -212,9 +212,9 @@ let testRequestTimeout ct =
 
 [<Test; CancelAfter(10_000)>]
 let testRequestTimeoutAfterReadingHeader ct =
-    let request =
-        { Message.Header =
-            { StartLine = RequestLine.create11 HttpMethod.Get "/example.org"
+    let request: RequestMessage =
+        { Header =
+            { RequestLine = RequestLine.create11 HttpMethod.Get "/example.org"
               Fields =
                 [ FieldOf { Host = WiremockFixture.HttpUri.Authority }
                   FieldOf(ContentType.TextPlain Encoding.UTF8)
@@ -224,7 +224,7 @@ let testRequestTimeoutAfterReadingHeader ct =
     let proxyClient = ProxyClient.executeRequest ct ("localhost", transparentProxy.Port)
 
     task {
-        let! { Header = { StartLine = status } }, _ = proxyClient request
+        let! { Header = { StatusLine = status } }, _ = proxyClient request
         status.Code |> should equal (uint16 HttpStatusCode.RequestTimeout)
     }
 
@@ -232,7 +232,7 @@ let testRequestTimeoutAfterReadingHeader ct =
 let testGatewayTimeout ct =
     let makeReq addr : RequestMessage =
         { Header =
-            { StartLine = RequestLine.create11 HttpMethod.Get "/example.org"
+            { RequestLine = RequestLine.create11 HttpMethod.Get "/example.org"
               Fields = [ FieldOf { Host = addr } ] }
           Body = Empty }
 
@@ -243,7 +243,7 @@ let testGatewayTimeout ct =
 
         server.Start()
 
-        let! { Header = { StartLine = status } }, _ = server.LocalEndpoint.ToString() |> makeReq |> proxyClient
+        let! { Header = { StatusLine = status } }, _ = server.LocalEndpoint.ToString() |> makeReq |> proxyClient
 
         status.Code |> should equal (uint16 HttpStatusCode.GatewayTimeout)
     }
@@ -251,31 +251,31 @@ let testGatewayTimeout ct =
 let invalidRequests () : RequestMessage seq =
     let exampleGet: RequestMessage =
         { Header =
-            { StartLine = RequestLine.create11 HttpMethod.Get "/example.org"
+            { RequestLine = RequestLine.create11 HttpMethod.Get "/example.org"
               Fields = [ FieldOf { Host = "localhost:8080" } ] }
           Body = MessageBody.Empty }
 
     let httpBinPost: RequestMessage =
         { Header =
-            { StartLine = RequestLine.create11 HttpMethod.Post HttpBinPath
+            { RequestLine = RequestLine.create11 HttpMethod.Post HttpBinPath
               Fields =
                 [ FieldOf { Host = "localhost:8080" }
                   FieldOf { ContentType = "application/json" }
                   FieldOf { TransferEncoding = [ "chunked" ] } ] }
-          Body = MessageBody.chunkedFromSeq [ { Header = { Size = 0UL; Extensions = [] }; Body = Trailer [] } ] }
+          Body = MessageBody.chunkedFromSeq [ { ChunkHeader = { Size = 0UL; Extensions = [] }; Body = Trailer [] } ] }
 
     seq {
-        yield Message.withoutField "Host" exampleGet
-        yield Message.withField { Name = ""; Value = "hello" } exampleGet
-        yield Message.withField { Name = "X-ABC"; Value = "\n, \n" } exampleGet
+        yield Request.withoutField "Host" exampleGet
+        yield Request.withField { Name = ""; Value = "hello" } exampleGet
+        yield Request.withField { Name = "X-ABC"; Value = "\n, \n" } exampleGet
 
         yield
             { httpBinPost with
                 Body =
                     MessageBody.chunkedFromSeq
-                        [ { Header = { Size = 2UL; Extensions = [] }
+                        [ { ChunkHeader = { Size = 2UL; Extensions = [] }
                             Body = Content(MemoryByteSeq("hello world"B)) }
-                          { Header = { Size = 0UL; Extensions = [] }; Body = Trailer [] } ] }
+                          { ChunkHeader = { Size = 0UL; Extensions = [] }; Body = Trailer [] } ] }
     }
 
 [<TestCaseSource(nameof invalidRequests); CancelAfter(2_000)>]
@@ -289,7 +289,7 @@ let testBadRequest (request: RequestMessage) ct =
         let! content = MessageBody.read resp.Body
         do! TestContext.Error.WriteAsync(Encoding.ASCII.GetString(content.Span))
 
-        resp.Header.StartLine.Code |> should equal (uint16 HttpStatusCode.BadRequest)
+        resp.Header.StatusLine.Code |> should equal (uint16 HttpStatusCode.BadRequest)
     }
 
 let invalidResponses () =
@@ -305,7 +305,7 @@ let invalidResponses () =
 let testBadGateway (response: string) ct =
     let makeReq addr : RequestMessage =
         { Header =
-            { StartLine = RequestLine.create11 HttpMethod.Get $"http://{addr}/"
+            { RequestLine = RequestLine.create11 HttpMethod.Get $"http://{addr}/"
               Fields = [] }
           Body = MessageBody.Empty }
 
@@ -335,7 +335,7 @@ let testBadGateway (response: string) ct =
         let! content = MessageBody.read resp.Body
         do! TestContext.Out.WriteAsync(Encoding.ASCII.GetString(content.Span))
 
-        resp.Header.StartLine.Code |> should equal (uint16 HttpStatusCode.BadGateway)
+        resp.Header.StatusLine.Code |> should equal (uint16 HttpStatusCode.BadGateway)
     }
 
 [<Test>]
@@ -356,7 +356,7 @@ let testUnsupportedHttpVersion ct =
 
     let req: RequestMessage =
         { Header =
-            { StartLine =
+            { RequestLine =
                 { Version = Version.create 0uy 9uy
                   Method = HttpMethod.Get
                   Target = Uri(WiremockFixture.HttpUri, "/example.org").ToString() }
@@ -364,7 +364,7 @@ let testUnsupportedHttpVersion ct =
           Body = MessageBody.Empty }
 
     task {
-        let! { Header = { StartLine = status } }, body = client req
+        let! { Header = { StatusLine = status } }, body = client req
         use _ = body
 
         status.Code |> should equal 505us

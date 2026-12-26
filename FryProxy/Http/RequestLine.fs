@@ -7,14 +7,7 @@ open System.Text
 
 
 [<Struct>]
-type RequestLine =
-    { Method: HttpMethod
-      Target: string
-      Version: HttpVersion }
-
-    interface StartLine with
-
-        member this.Version = this.Version
+type RequestLine = { Method: HttpMethod; Target: string; Version: HttpVersion }
 
 [<RequireQualifiedAccess>]
 module RequestLine =

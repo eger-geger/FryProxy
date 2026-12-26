@@ -67,7 +67,8 @@ let testParseString (value: string) = Version.parseString value
 [<TestCase("1.x")>]
 [<TestCase("1.10")>]
 let testParseStringRejectsInvalidValues (value: string) =
-    Assert.Throws<FormatException>(fun () -> Version.parseString value |> ignore) |> ignore
+    Assert.Throws<FormatException>(fun () -> Version.parseString value |> ignore)
+    |> ignore
 
 let private parseCases =
     let tc name (bytes: byte array) (expected: HttpVersion voption) =

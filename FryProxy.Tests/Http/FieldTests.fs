@@ -30,11 +30,11 @@ type FieldTests() =
 
         [ tc "empty field list" [] ""
           tc "single field" [ { Name = "Content-Length"; Value = "123" } ] "Content-Length: 123\r\n"
-          
+
           tc "multiple fields including UTF-8 value"
           <| [ { Name = "Host"; Value = "example.com" }
                { Name = "X-Label"; Value = "café" } ]
-           <| "Host: example.com\r\nX-Label: café\r\n" ]
+          <| "Host: example.com\r\nX-Label: café\r\n" ]
 
     [<TestCaseSource(nameof FieldTests.encodeListToPipeCases)>]
     member _.testEncodeListToPipe(fields: Field list) =
@@ -56,7 +56,9 @@ type FieldTests() =
 
             try
                 let! _ = writer.FlushAsync()
-                Encoding.UTF8.GetString(stream.ToArray()) |> should equal "X-First: one\r\nX-Second: two\r\n"
+
+                Encoding.UTF8.GetString(stream.ToArray())
+                |> should equal "X-First: one\r\nX-Second: two\r\n"
             finally
                 writer.Complete()
         }

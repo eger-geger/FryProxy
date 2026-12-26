@@ -14,7 +14,7 @@ let echoTarget req (target: Target, req') =
 
     ValueTask.FromResult<ResponseMessage>
     <| { Header =
-           { StartLine = StatusLine.createDefault status
+           { StatusLine = StatusLine.createDefault status
              Fields = [ FieldOf { Host = target.ToString() } ] }
          Body = MessageBody.Empty }
 
@@ -23,7 +23,7 @@ let echoTarget req (target: Target, req') =
 let ``passes-on resolved target and request`` (host: string) =
     let req: RequestMessage =
         { Header =
-            { StartLine = RequestLine.create11 HttpMethod.Get $"http://{host}/"
+            { RequestLine = RequestLine.create11 HttpMethod.Get $"http://{host}/"
               Fields = [] }
           Body = MessageBody.Empty }
 
@@ -33,19 +33,18 @@ let ``passes-on resolved target and request`` (host: string) =
     task {
         let! resp, _ = handler req
 
-        resp
-        |> should
-            equal
-            { Message.Header =
-                { StartLine = StatusLine.createDefault 200us
+        resp |> should equal
+        <| ({ Header =
+                { StatusLine = StatusLine.createDefault 200us
                   Fields = [ FieldOf { Host = host } ] }
               Body = MessageBody.Empty }
+        : ResponseMessage)
     }
 
 [<Test>]
 let ``responds with bad request when request target cannot be inferred`` () =
     let req: RequestMessage =
-        { Header = { StartLine = RequestLine.create11 HttpMethod.Get "/"; Fields = [] }
+        { Header = { RequestLine = RequestLine.create11 HttpMethod.Get "/"; Fields = [] }
           Body = MessageBody.Empty }
 
     let handler =

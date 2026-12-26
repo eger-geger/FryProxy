@@ -25,7 +25,7 @@ type TunnelContext =
         member this.WithTunnel host = TunnelContext(host)
 
 let connectReq host : RequestMessage =
-    { Header = { StartLine = RequestLine.create11 HttpMethod.Connect host; Fields = [] }
+    { Header = { RequestLine = RequestLine.create11 HttpMethod.Connect host; Fields = [] }
       Body = MessageBody.Empty }
 
 let handler _ =

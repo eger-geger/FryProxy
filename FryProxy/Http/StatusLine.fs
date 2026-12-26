@@ -5,13 +5,7 @@ open System.Buffers
 open System.Text
 
 [<Struct>]
-type StatusLine =
-    { Version: HttpVersion
-      Code: uint16
-      Reason: string }
-
-    interface StartLine with
-        member this.Version = this.Version
+type StatusLine = { Version: HttpVersion; Code: uint16; Reason: string }
 
 
 [<RequireQualifiedAccess>]

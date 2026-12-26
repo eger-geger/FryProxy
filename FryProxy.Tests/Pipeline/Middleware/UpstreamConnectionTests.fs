@@ -22,14 +22,14 @@ type ConCtx =
 
 let request: RequestMessage =
     { Header =
-        { StartLine = RequestLine.create11 HttpMethod.Get "http://example.org/"
+        { RequestLine = RequestLine.create11 HttpMethod.Get "http://example.org/"
           Fields = [] }
       Body = MessageBody.Empty }
 
 let responder ver fields _ =
     let empty = Response.empty 200us
 
-    { empty with Header.StartLine.Version = ver; Header.Fields = fields }
+    { empty with Header.StatusLine.Version = ver; Header.Fields = fields }
     |> ValueTask.FromResult
 
 

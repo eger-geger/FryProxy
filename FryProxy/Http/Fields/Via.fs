@@ -33,14 +33,14 @@ type Via =
         static member Name = "Via"
 
         member this.Encode() =
-            this.Via |> List.map(_.Encode()) |> Field.joinValues
+            this.Via |> List.map (_.Encode()) |> Field.joinValues
 
         static member TryDecode values =
             values
             |> Field.splitValues
             |> List.map Hop.TryDecode
-            |> List.fold (Option.map2(fun acc hop -> hop :: acc)) (Some [])
-            |> Option.map(fun hops -> { Via = List.rev hops })
+            |> List.fold (Option.map2 (fun acc hop -> hop :: acc)) (Some [])
+            |> Option.map (fun hops -> { Via = List.rev hops })
 
 module Via =
 

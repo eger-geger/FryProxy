@@ -9,7 +9,7 @@ let samples =
     let tc (line, fields, target: Target) =
         let bytes = Encoding.ASCII.GetBytes(line + "\r\n")
         let line = RequestLine.tryParse (ReadOnlySequence(bytes)) |> ValueOption.get
-        TestCaseData({ StartLine = line; Fields = fields }).Returns(ValueSome target)
+        TestCaseData({ RequestLine = line; Fields = fields }).Returns(ValueSome target)
 
     let localhost8080 = { Host = "localhost"; Port = ValueSome 8080 }
     let exampleOrg = { Host = "example.org"; Port = ValueNone }

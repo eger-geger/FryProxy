@@ -21,7 +21,7 @@ let resolveTarget (next: Target * RequestMessage -> 'a ContextualResponse) (req:
 
 /// Handles CONNECT requests by establishing a tunnel using provided factory.
 let tunnel<'Tunnel, 'T when 'T :> ITunnelAware<'Tunnel, 'T>> (factory: Target -> _ ValueTask) =
-    whenMatch (fun req -> req.Header.StartLine.Method = HttpMethod.Connect)
+    whenMatch (fun req -> req.Header.RequestLine.Method = HttpMethod.Connect)
     <| resolveTarget (fun (target, _) ->
         ValueTask.ofTask
         <| task {
@@ -37,8 +37,8 @@ let tunnel<'Tunnel, 'T when 'T :> ITunnelAware<'Tunnel, 'T>> (factory: Target ->
 
 
 /// Drop 'Connection' request field and determine whether client connection can be reused.
-let clientConnection req (next: #IClientConnectionAware<_> RequestHandler) =
-    let httpVer = req.Header.StartLine.Version
+let clientConnection (req: RequestMessage) (next: #IClientConnectionAware<_> RequestHandler) =
+    let httpVer = req.Header.RequestLine.Version
     let connField, requestFields = TryPop<Connection> req.Header.Fields
 
     let keepAlive = connField |> Option.map fst |> Connection.isPersistent httpVer
@@ -55,7 +55,7 @@ let clientConnection req (next: #IClientConnectionAware<_> RequestHandler) =
             |> ValueOption.map (List.insertAt connIdx >> (|>) fields)
             |> ValueOption.defaultValue fields
 
-        return { resp with Header.Fields = fields'; Header.StartLine.Version = httpVer }, ctx'
+        return { resp with Header.Fields = fields'; Header.StatusLine.Version = httpVer }, ctx'
     }
 
 
@@ -64,11 +64,11 @@ let upstreamConnection req (next: #IUpstreamConnectionAware<_> RequestHandler) =
     ValueTask.ofTask
     <| task {
         let! resp, ctx = next.Invoke req
-        let httpVer = resp.Header.StartLine.Version
+        let httpVer = resp.Header.StatusLine.Version
         let connField, respFields = TryPop<Connection> resp.Header.Fields
 
         let keepAlive =
-            resp.Header.StartLine.Code < 300us
+            resp.Header.StatusLine.Code < 300us
             && connField |> Option.map fst |> Connection.isPersistent httpVer
 
         return { resp with Header.Fields = respFields }, ctx.WithKeepUpstreamConnection keepAlive
@@ -88,7 +88,7 @@ let viaField hop req (next: _ RequestHandler) =
 /// Update 'MaxForwards' header field value in request message before invoking the next handler or produce
 /// a trace response if value is zero.
 let maxForwards (req: RequestMessage) (next: _ RequestHandler) =
-    let method = req.Header.StartLine.Method
+    let method = req.Header.RequestLine.Method
 
     if not (method = HttpMethod.Trace || method = HttpMethod.Options) then
         next.Invoke req
@@ -102,6 +102,6 @@ let maxForwards (req: RequestMessage) (next: _ RequestHandler) =
         | None, _ -> next.Invoke req
 
 let requestVersionHttp1 (req: RequestMessage) (next: _ RequestHandler) =
-    match req.Header.StartLine.Version with
+    match req.Header.RequestLine.Version with
     | v when v = HTTP11 || v = HTTP10 -> next.Invoke req
     | _ -> Response.emptyStatus HttpStatusCode.HttpVersionNotSupported |> toContextual

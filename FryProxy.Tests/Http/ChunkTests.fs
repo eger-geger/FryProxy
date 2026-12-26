@@ -30,7 +30,7 @@ let private encodeToPipeCases =
       <| latin1 $"3\r\n{payload}\r\n"
 
       tc "chunk with header extension"
-      <| { Header = { Size = 2UL; Extensions = [ "name=value" ] }
+      <| { ChunkHeader = { Size = 2UL; Extensions = [ "name=value" ] }
            Body = Content(buffer [| 1uy; 2uy |]) }
       <| ascii "2;name=value\r\n\u0001\u0002\r\n"
 
@@ -39,7 +39,7 @@ let private encodeToPipeCases =
       <| ascii $"10\r\n{hexPayload}\r\n"
 
       tc "chunk with multiple token and quoted extensions"
-      <| { Header = { Size = 1UL; Extensions = [ "flag"; "name=value"; "quoted=\"two words\"" ] }
+      <| { ChunkHeader = { Size = 1UL; Extensions = [ "flag"; "name=value"; "quoted=\"two words\"" ] }
            Body = Content(buffer [| 128uy |]) }
       <| latin1 "1;flag;name=value;quoted=\"two words\"\r\n\u0080\r\n"
 
@@ -48,7 +48,7 @@ let private encodeToPipeCases =
       <| ascii "0\r\nX-Checksum: yes\r\nX-Count: 3\r\n\r\n"
 
       tc "last chunk with extension and trailer"
-      <| { Header = { Size = 0UL; Extensions = [ "end=yes" ] }
+      <| { ChunkHeader = { Size = 0UL; Extensions = [ "end=yes" ] }
            Body = Trailer [ { Name = "X-Checksum"; Value = "done" } ] }
       <| ascii "0;end=yes\r\nX-Checksum: done\r\n\r\n" ]
 

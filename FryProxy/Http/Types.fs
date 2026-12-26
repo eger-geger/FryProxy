@@ -21,12 +21,6 @@ module Target =
     // Initialize request target from host and port.
     let create host port = { Host = host; Port = port }
 
-/// First HTTP message line.
-type StartLine =
-
-    /// HTTP version.
-    abstract member Version: HttpVersion
-
 [<AutoOpen>]
 module Constants =
     let HTTP10 = HttpVersion 0x10uy
