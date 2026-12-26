@@ -16,6 +16,11 @@ let private sequence (line: string) = ReadOnlySequence(ascii line)
 let private ok field : Result<TypedField, HttpStatusCode> = Ok field
 let private error status : Result<TypedField, HttpStatusCode> = Error status
 
+let private withField fieldType value =
+    let fields = new FieldList()
+    fields.Add(TypedField.createTyped fieldType (ascii value))
+    fields
+
 [<Test>]
 let ``TryParse keeps returned fields valid across storage growth`` () =
     use fields = new FieldList()
@@ -36,6 +41,76 @@ let ``TryParse propagates parse error and remains usable`` () =
 
     fields.TryParse(sequence "X: ok") |> should equal
     <| ok (TypedField.createGeneric (ascii "X") (ascii "ok"))
+
+[<TestCase(FieldType.ContentLength)>]
+[<TestCase(FieldType.Connection)>]
+[<TestCase(FieldType.Host)>]
+[<TestCase(FieldType.Expect)>]
+[<TestCase(FieldType.TransferEncoding)>]
+[<TestCase(FieldType.ContentType)>]
+[<TestCase(FieldType.MaxForwards)>]
+let ``TryFind returns the first field with the requested type`` (fieldType: FieldType) =
+    use fields = new FieldList()
+    fields.Add(TypedField.createGeneric (ascii "X-Test") (ascii "other"))
+    fields.Add(TypedField.createTyped fieldType (ascii "first"))
+    fields.Add(TypedField.createTyped fieldType (ascii "second"))
+
+    fields.TryFind fieldType
+    |> should equal <| ValueSome(TypedField.createTyped fieldType (ascii "first"))
+
+[<Test>]
+let ``TryFind returns None when the requested type is absent`` () =
+    use fields = withField FieldType.Host "example.org"
+
+    fields.TryFind FieldType.MaxForwards |> should equal (ValueNone: TypedField voption)
+
+[<Test>]
+let ``ContentLength returns the field`` () =
+    use fields = withField FieldType.ContentLength "42"
+
+    fields.ContentLength
+    |> should equal <| ValueSome(TypedField.createTyped FieldType.ContentLength (ascii "42"))
+
+[<Test>]
+let ``Connection returns the field`` () =
+    use fields = withField FieldType.Connection "keep-alive"
+
+    fields.Connection
+    |> should equal <| ValueSome(TypedField.createTyped FieldType.Connection (ascii "keep-alive"))
+
+[<Test>]
+let ``Host returns the field`` () =
+    use fields = withField FieldType.Host "example.org"
+
+    fields.Host |> should equal <| ValueSome(TypedField.createTyped FieldType.Host (ascii "example.org"))
+
+[<Test>]
+let ``Expect returns the field`` () =
+    use fields = withField FieldType.Expect "100-continue"
+
+    fields.Expect
+    |> should equal <| ValueSome(TypedField.createTyped FieldType.Expect (ascii "100-continue"))
+
+[<Test>]
+let ``TransferEncoding returns the field`` () =
+    use fields = withField FieldType.TransferEncoding "chunked"
+
+    fields.TransferEncoding
+    |> should equal <| ValueSome(TypedField.createTyped FieldType.TransferEncoding (ascii "chunked"))
+
+[<Test>]
+let ``ContentType returns the field`` () =
+    use fields = withField FieldType.ContentType "text/plain"
+
+    fields.ContentType
+    |> should equal <| ValueSome(TypedField.createTyped FieldType.ContentType (ascii "text/plain"))
+
+[<Test>]
+let ``MaxForwards returns the field`` () =
+    use fields = withField FieldType.MaxForwards "3"
+
+    fields.MaxForwards
+    |> should equal <| ValueSome(TypedField.createTyped FieldType.MaxForwards (ascii "3"))
 
 [<Test>]
 let ``Clear does not take ownership of added field memory`` () =

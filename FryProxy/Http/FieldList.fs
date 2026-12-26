@@ -22,6 +22,17 @@ type FieldList(pool: PoolFactory) =
     let rented = new PooledList<FieldLease>(2, _.Owner.Dispose(), pool.Create())
 
     [<TailCall>]
+    let rec findField fieldType i =
+        if i = fields.Length then
+            ValueNone
+        else
+            let field = fields[i]
+
+            match field.Kind with
+            | Typed t when t = fieldType -> ValueSome field
+            | _ -> findField fieldType (i + 1)
+
+    [<TailCall>]
     let rec findAvailableLeaseIndex size i =
         if i = rented.Length then ValueNone
         elif size <= rented[i].Available then ValueSome i
@@ -33,6 +44,32 @@ type FieldList(pool: PoolFactory) =
     /// <summary>Adds a typed field to this list without taking ownership of its backing memory.</summary>
     /// <param name="field">The typed field to append.</param>
     member _.Add(field: TypedField) = fields.Append field
+
+    /// Looks up the first field of the specified type in this collection.
+    /// <param name="fieldType">The type of field to find.</param>
+    /// <returns>The first matching field, or <c>ValueNone</c> when this list does not contain that type.</returns>
+    member _.TryFind(fieldType: FieldType) = findField fieldType 0
+
+    /// Looks up the first Content-Length field in this collection.
+    member this.ContentLength = this.TryFind FieldType.ContentLength
+
+    /// Looks up the first Connection field in this collection.
+    member this.Connection = this.TryFind FieldType.Connection
+
+    /// Looks up the first Host field in this collection.
+    member this.Host = this.TryFind FieldType.Host
+
+    /// Looks up the first Expect field in this collection.
+    member this.Expect = this.TryFind FieldType.Expect
+
+    /// Looks up the first Transfer-Encoding field in this collection.
+    member this.TransferEncoding = this.TryFind FieldType.TransferEncoding
+
+    /// Looks up the first Content-Type field in this collection.
+    member this.ContentType = this.TryFind FieldType.ContentType
+
+    /// Looks up the first Max-Forwards field in this collection.
+    member this.MaxForwards = this.TryFind FieldType.MaxForwards
 
     /// <summary>Parses an HTTP field line into pooled storage and appends the resulting field to this list.</summary>
     /// <param name="seq">The raw HTTP field line bytes, optionally terminated by LF or CRLF.</param>
