@@ -14,6 +14,15 @@ type 'a EmptyLease() =
         member this.Memory = Memory.Empty
         member this.Dispose() = ()
 
+/// <summary>Creates memory pools for arbitrary item types.</summary>
+[<Interface>]
+type PoolFactory =
+    abstract Create<'a> : unit -> 'a MemoryPool
+
+    static member Default() =
+        { new PoolFactory with
+            member _.Create<'a>() = MemoryPool<'a>.Shared }
+
 
 
 /// <summary>A growable list that stores its items in memory rented from a memory pool.</summary>
@@ -21,7 +30,7 @@ type 'a EmptyLease() =
 /// <param name="increment">The positive number of additional items requested whenever storage must grow.</param>
 /// <param name="cleanup">The callback invoked for each appended item when the list is cleared or disposed.</param>
 /// <exception cref="ArgumentException">The increment is zero or negative.</exception>
-type 'a PooledList(memoryPool: 'a MemoryPool, increment: int, cleanup: 'a -> unit) =
+type 'a PooledList(pool: 'a MemoryPool, increment: int, cleanup: 'a -> unit) =
 
     let mutable size = 0
     let mutable lease: 'a IMemoryOwner = EmptyLease.Get()
@@ -35,6 +44,12 @@ type 'a PooledList(memoryPool: 'a MemoryPool, increment: int, cleanup: 'a -> uni
     let validate () =
         if increment <= 0 then
             invalidArg (nameof increment) "Must be positive"
+
+    let checkedIndex index =
+        if index < 0 || index >= size then
+            raise (IndexOutOfRangeException $"Attempted accessing item #{index} beyond list size {size}")
+        else
+            index
 
     do validate ()
 
@@ -56,7 +71,7 @@ type 'a PooledList(memoryPool: 'a MemoryPool, increment: int, cleanup: 'a -> uni
     /// <param name="item">The item to append.</param>
     member _.Append(item: 'a) =
         if size = lease.Memory.Length then
-            let rented = memoryPool.Rent(nextSize ())
+            let rented = pool.Rent(nextSize ())
             use old = lease
             lease <- rented
 
@@ -73,14 +88,11 @@ type 'a PooledList(memoryPool: 'a MemoryPool, increment: int, cleanup: 'a -> uni
     /// <summary>Gets the number of items appended and not yet cleared.</summary>
     member _.Length = size
 
-    /// <summary>Gets an appended item by its zero-based index, which must be within the appended item range.</summary>
+    /// <summary>Gets or sets an appended item by its zero-based index, which must be within the appended item range.</summary>
     /// <exception cref="IndexOutOfRangeException">The index is negative or is greater than or equal to the number of appended items.</exception>
     member _.Item
-        with get index =
-            if index >= size then
-                raise (IndexOutOfRangeException $"Attempted accessing item #{index} beyond  list size {size}")
-
-            lease.Memory.Span[index]
+        with get index = lease.Memory.Span[checkedIndex index]
+        and set index value = lease.Memory.Span[checkedIndex index] <- value
 
     /// <summary>Runs clean-up for appended items, clears and releases the current buffer, and resets the list for reuse.</summary>
     /// <remarks>Exceptions thrown by the clean-up callback are ignored; clean-up continues with subsequent items.</remarks>

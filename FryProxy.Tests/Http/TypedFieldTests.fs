@@ -7,7 +7,7 @@ open System.Buffers
 open System.Net
 open System.Runtime.CompilerServices
 open System.Text
-open FryProxy.Http.TypedField
+open FryProxy.Http
 open FsUnit
 open FsUnitTyped
 open NUnit.Framework

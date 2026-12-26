@@ -61,6 +61,7 @@
         <Compile Include="Http\MessageTests.fs" />
         <Compile Include="Http\ResponsesTests.fs" />
         <Compile Include="Http\TypedFieldTests.fs" />
+        <Compile Include="Http\FieldListTests.fs" />
         <Compile Include="Http\Fields\FieldModelTests.fs" />
         <Compile Include="Http\Fields\ConnectionTests.fs" />
         <Compile Include="Http2\Hpack\Hex.fs" />

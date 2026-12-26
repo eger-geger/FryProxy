@@ -1,4 +1,4 @@
-﻿module FryProxy.Http.TypedField
+﻿namespace FryProxy.Http
 
 #nowarn FS3391
 

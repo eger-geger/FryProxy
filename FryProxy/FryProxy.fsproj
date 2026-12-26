@@ -69,6 +69,7 @@
         <Compile Include="Http\RequestTarget.fs" />
         <Compile Include="Http\RequestLine.fs"/>
         <Compile Include="Http\TypedField.fs" />
+        <Compile Include="Http\FieldList.fs" />
         <Compile Include="Http\Field.fs"/>
         <Compile Include="Http\Fields\Comment.fs"/>
         <Compile Include="Http\Fields\FieldModel.fs"/>

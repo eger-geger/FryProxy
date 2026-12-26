@@ -164,3 +164,45 @@ let ``reports approximate managed object size`` () =
     TestContext.WriteLine($"PooledList<int> object allocation: {bytes} bytes")
     bytes |> should equal 48L
     GC.KeepAlive(instance)
+
+[<Test>]
+let ``indexer setter updates items and rejects indices outside the list`` () =
+    use list = new PooledList<int>(2)
+
+    (fun () -> list[0] <- 1)
+    |> should throw typeof<IndexOutOfRangeException>
+
+    list.Append 10
+    list.Append 20
+
+    list[0] <- 100
+    list[1] <- 200
+
+    list[0] |> should equal 100
+    list[1] |> should equal 200
+    list.Length |> should equal 2
+
+    (fun () -> list[2] <- 300)
+    |> should throw typeof<IndexOutOfRangeException>
+
+    (fun () -> list[-1] <- 300)
+    |> should throw typeof<IndexOutOfRangeException>
+
+[<Test>]
+let ``indexer setter updates survive list growth`` () =
+    use list = new PooledList<int>(2)
+
+    list.Append 0
+    let initialCapacity = list.Capacity
+
+    for i in 1 .. initialCapacity - 1 do
+        list.Append i
+
+    list[0] <- 42
+    list[initialCapacity - 1] <- 99
+
+    list.Append initialCapacity
+
+    list[0] |> should equal 42
+    list[initialCapacity - 1] |> should equal 99
+    list[initialCapacity] |> should equal initialCapacity
