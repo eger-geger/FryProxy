@@ -150,5 +150,5 @@ let ``reports FieldList construction allocation`` () =
     let bytes = GC.GetAllocatedBytesForCurrentThread() - before
 
     TestContext.WriteLine($"FieldList construction allocation, including backing storage: {bytes} bytes")
-    bytes |> should be (lessThanOrEqualTo 88L)
+    bytes |> should be (lessThanOrEqualTo 72L)
     GC.KeepAlive(instance)

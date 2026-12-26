@@ -14,12 +14,15 @@ type private FieldLease =
 
 /// <summary>Parses and stores HTTP header fields using pooled buffers for field entries and backing bytes.</summary>
 /// <param name="pool">Factory supplying memory pools for backing bytes, parsed fields, and lease tracking.</param>
-/// <remarks>Returned <see cref="T:FryProxy.Http.TypedField"/> values reference memory owned by this list and remain valid until the list is disposed.</remarks>
+/// <remarks>
+/// Field entries grow in increments of 25 and lease tracking grows in increments of 2.
+/// Returned <see cref="T:FryProxy.Http.TypedField"/> values reference memory owned by this list and remain valid until the list is disposed.
+/// </remarks>
 type FieldList(pool: PoolFactory) =
 
     let bytes = pool.Create()
-    let mutable fields = new PooledList<TypedField>(pool.Create(), 25, ignore)
-    let mutable rented = new PooledList<FieldLease>(pool.Create(), 2, _.Owner.Dispose())
+    let mutable fields = new PooledList<TypedField>(pool.Create(), 25)
+    let mutable rented = new PooledList<FieldLease>(pool.Create(), 2)
 
     [<TailCall>]
     let rec findAvailableLeaseIndex size i =
@@ -104,6 +107,7 @@ type FieldList(pool: PoolFactory) =
     /// <summary>Clears the fields and releases pooled storage, leaving this list reusable.</summary>
     member _.Clear() =
         fields.Clear()
+        rented.Iter(_.Owner.Dispose())
         rented.Clear()
 
     interface IDisposable with

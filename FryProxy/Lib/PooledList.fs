@@ -28,53 +28,38 @@ type PoolFactory =
 
 
 /// <summary>A growable list that stores its items in memory rented from a memory pool.</summary>
-/// <param name="memoryPool">The pool used to rent storage. It can be omitted from the convenience constructor to use the shared pool. Rents are lazy and occur on the first append and when the current memory is full.</param>
+/// <param name="pool">The pool used to rent storage.</param>
 /// <param name="increment">The positive number of additional items requested whenever storage must grow.</param>
-/// <param name="cleanup">The callback invoked for each appended item when the list is cleared or disposed.</param>
 /// <exception cref="ArgumentException">The increment is zero or negative.</exception>
 /// <remarks>Do not copy this mutable value type; copies share the pooled lease but maintain independent list state.</remarks>
 [<Struct>]
 type 'a PooledList =
     val private pool: 'a MemoryPool
-    val private cleanup: 'a -> unit
     val mutable private lease: 'a IMemoryOwner
-
     val private increment: int
     val mutable private size: int
 
-    new(pool: 'a MemoryPool, increment: int, cleanup: 'a -> unit) =
+    new(pool: 'a MemoryPool, increment: int) =
         if increment <= 0 then
             invalidArg (nameof increment) "Must be positive"
 
-        { size = 0
-          pool = pool
-          cleanup = cleanup
-          increment = increment
-          lease = EmptyLease.Ref }
+        { size = 0; pool = pool; increment = increment; lease = EmptyLease.Ref }
 
-    /// <summary>Creates a list using the shared memory pool unless a pool is supplied.</summary>
+    /// <summary>Creates a list using the shared memory pool and an increment of one unless values are supplied.</summary>
     /// <param name="pool">The pool used to rent storage; defaults to the shared pool for the item type.</param>
     /// <param name="increment">The positive number of additional items requested whenever storage must grow; defaults to 1.</param>
-    /// <param name="cleanup">The callback invoked for each appended item when the list is cleared or disposed.</param>
-    static member Default(?pool: 'a MemoryPool, ?increment: int, ?cleanup: 'a -> unit) : 'a PooledList =
-        new PooledList<'a>(defaultArg pool MemoryPool.Shared, defaultArg increment 1, defaultArg cleanup ignore)
-
-    /// <summary>Creates a disposable-item list that uses the shared memory pool unless a pool is supplied.</summary>
-    /// <param name="increment">The positive number of additional items requested whenever storage must grow.</param>
-    /// <param name="pool">The pool used to rent storage; defaults to the shared pool for the item type.</param>
     /// <exception cref="ArgumentException">The increment is zero or negative.</exception>
-    static member Disposable<'T when 'T :> IDisposable>(increment: int, ?pool: 'T MemoryPool) : 'T PooledList =
-        PooledList.Default(?pool = pool, ?increment = Some increment, cleanup = _.Dispose())
+    static member Default(?pool: 'a MemoryPool, ?increment: int) : 'a PooledList =
+        new PooledList<'a>(defaultArg pool MemoryPool.Shared, defaultArg increment 1)
 
     /// <summary>Appends an item, renting or growing the pooled storage when needed.</summary>
     /// <param name="item">The item to append.</param>
     member this.Append(item: 'a) =
         if this.size = this.lease.Memory.Length then
-            let nextSize =
-                if this.size > Int32.MaxValue - this.increment then
-                    invalidOp "List size exceeds maximum allowed"
-                else
-                    this.size + this.increment
+            if this.size > Int32.MaxValue - this.increment then
+                invalidOp "List size exceeds maximum allowed"
+
+            let nextSize = this.size + this.increment
 
             let rented = this.pool.Rent(nextSize)
             use old = this.lease
@@ -110,6 +95,11 @@ type 'a PooledList =
 
         result
 
+    /// Applies a function to each appended item in order.
+    member inline this.Iter([<InlineIfLambda>] action: 'a -> unit) =
+        for index = 0 to this.size - 1 do
+            action this.lease.Memory.Span[index]
+
     /// <summary>Gets or sets an appended item by its zero-based index, which must be within the appended item range.</summary>
     /// <exception cref="IndexOutOfRangeException">The index is negative or is greater than or equal to the number of appended items.</exception>
     member this.Item
@@ -124,15 +114,8 @@ type 'a PooledList =
 
             this.lease.Memory.Span[index] <- value
 
-    /// <summary>Runs clean-up for appended items, clears and releases the current buffer, and resets the list for reuse.</summary>
-    /// <remarks>Exceptions thrown by the clean-up callback are ignored; clean-up continues with subsequent items.</remarks>
+    /// Clears the appended items, releases the current buffer, and resets the list for reuse.
     member this.Clear() =
-        for i = 0 to this.size - 1 do
-            try
-                this.cleanup this.lease.Memory.Span[i]
-            with _ ->
-                ()
-
         this.lease.Memory.Span.Clear()
         this.lease.Dispose()
         this.lease <- EmptyLease<'a>.Ref
