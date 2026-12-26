@@ -22,6 +22,29 @@ let private withField fieldType value =
     fields.Add(TypedField.createTyped fieldType (ascii value))
     fields
 
+let private encodeToCases =
+    let tc (name: string) (fields: TypedField array) (expected: string) =
+        TestCaseData(fields).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
+
+    [ tc "empty field list" [||] ""
+
+      tc "single typed field"
+      <| [| TypedField.createTyped FieldType.ContentLength (ascii "123") |]
+      <| "Content-Length: 123\r\n"
+
+      tc "multiple fields including UTF-8 value"
+      <| [| TypedField.createTyped FieldType.Host (ascii "example.com")
+            TypedField.createGeneric (ascii "X-Label") (Encoding.UTF8.GetBytes "café" |> ReadOnlyMemory) |]
+      <| "Host: example.com\r\nX-Label: café\r\n" ]
+
+[<TestCaseSource(nameof encodeToCases)>]
+let ``EncodeTo writes all field lines`` (values: TypedField array) =
+    use fields = FieldList.OfSeq values
+
+    let writer = ArrayBufferWriter<byte>()
+    fields.EncodeTo writer
+    writer.WrittenSpan.ToArray()
+
 [<Test>]
 let ``TryParse keeps returned fields valid across storage growth`` () =
     use fields = new FieldList()

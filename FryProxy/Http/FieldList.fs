@@ -33,6 +33,14 @@ type FieldList(pool: PoolFactory) =
     /// <summary>Creates a field list backed by the default shared memory pools.</summary>
     new() = new FieldList(PoolFactory.Default())
 
+    static member OfSeq(fields: TypedField seq) =
+        let list = new FieldList()
+
+        for field in fields do
+            list.Add field
+
+        list
+
     /// <summary>Adds a typed field to this list without taking ownership of its backing memory.</summary>
     /// <param name="field">The typed field to append.</param>
     member _.Add(field: TypedField) = fields.Append field
@@ -103,6 +111,11 @@ type FieldList(pool: PoolFactory) =
                 | err ->
                     do lease.Dispose()
                     err
+
+    /// Encodes each HTTP field line into a buffer writer without flushing.
+    member inline _.EncodeTo(wr: byte IBufferWriter) =
+        for i in 0 .. fields.Length - 1 do
+            fields[i].EncodeTo wr
 
     /// <summary>Clears the fields and releases pooled storage, leaving this list reusable.</summary>
     member _.Clear() =

@@ -68,6 +68,13 @@ type TypedField =
         | Generic -> field.Name.Length + field.Value.Length
         | Typed _ -> field.Value.Length
 
+    /// Encodes this HTTP field and its CRLF terminator into a buffer writer without flushing.
+    member inline field.EncodeTo(wr: byte IBufferWriter) =
+        wr.Write(field.Name.Span)
+        wr.Write(Tokens.FieldColon.Span)
+        wr.Write(field.Value.Span)
+        wr.Write(Tokens.LineBreak.Span)
+
     interface IEquatable<TypedField> with
         member field.Equals(other: TypedField) =
             field.Kind = other.Kind

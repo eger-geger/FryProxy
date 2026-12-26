@@ -13,6 +13,8 @@ let HTAB = '\t'
 [<Literal>]
 let CRLF = "\r\n"
 
+let FieldColon = ReadOnlyMemory ": "B
+
 let LineBreak = ReadOnlyMemory "\r\n"B
 
 let SpaceBytes = ReadOnlyMemory [| ' 'B; '\t'B |]

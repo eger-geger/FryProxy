@@ -18,6 +18,32 @@ let inline private utf8 (str: string) =
 let inline private ascii (str: string) =
     Encoding.ASCII.GetBytes str |> ReadOnlyMemory
 
+let private encodeToCases =
+    let tc (name: string) (field: TypedField) (expected: byte array) =
+        TestCaseData(field).Returns(expected).SetName(name)
+
+    [ tc "empty typed field value"
+      <| TypedField.createTyped FieldType.Host (ascii "")
+      <| Encoding.UTF8.GetBytes "Host: \r\n"
+
+      tc "plain typed field value"
+      <| TypedField.createTyped FieldType.ContentLength (ascii "123")
+      <| Encoding.UTF8.GetBytes "Content-Length: 123\r\n"
+
+      tc "UTF-8 generic field value"
+      <| TypedField.createGeneric (ascii "X-Label") (utf8 "café")
+      <| Encoding.UTF8.GetBytes "X-Label: café\r\n"
+
+      tc "obs-text generic field value"
+      <| TypedField.createGeneric (ascii "X-Trace") (ReadOnlyMemory [| 0x80uy |])
+      <| [| 'X'B; '-'B; 'T'B; 'r'B; 'a'B; 'c'B; 'e'B; ':'B; ' 'B; 0x80uy; '\r'B; '\n'B |] ]
+
+[<TestCaseSource(nameof encodeToCases)>]
+let ``EncodeTo writes an HTTP field line`` (field: TypedField) =
+    let writer = ArrayBufferWriter<byte>()
+    field.EncodeTo writer
+    writer.WrittenSpan.ToArray()
+
 [<Test>]
 let testFieldTypesAreContiguousAndNamesStayIndexAligned () =
     let values = Enum.GetValues<FieldType>()
