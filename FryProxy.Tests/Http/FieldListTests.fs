@@ -70,5 +70,5 @@ let ``reports approximate managed object size`` () =
     let bytes = GC.GetAllocatedBytesForCurrentThread() - before
 
     TestContext.WriteLine($"FieldList construction allocation, including backing storage: {bytes} bytes")
-    bytes |> should be (greaterThan 0L)
+    bytes |> should be (lessThanOrEqualTo 232L)
     GC.KeepAlive(instance)
