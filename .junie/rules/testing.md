@@ -4,6 +4,7 @@
 - Once the behavior and interface are understood, begin with a small test that exercises the main path, then add cases
   for meaningful boundaries, failure modes, and regressions.
 - Keep tests focused on observable behavior and update them when supported behavior or its assumptions change.
+- Test through public interfaces by default; inspect server internals only when explicitly asked to verify an internal implementation detail.
 
 # Test Assertions & F# Idioms
 

@@ -5,10 +5,12 @@ open System.Buffers
 
 /// <summary>An empty memory owner used before a pooled buffer is rented.</summary>
 /// <typeparam name="'a">The type of items stored in the memory.</typeparam>
-type 'a EmptyLease() =
+type 'a EmptyLease private () =
 
-    /// <summary>Creates an empty lease for the requested item type.</summary>
-    static member Get<'a>() = new EmptyLease<'a>()
+    static let instance = new EmptyLease<'a>()
+
+    /// <summary>Gets the empty lease for the requested item type.</summary>
+    static member Instance = instance
 
     interface 'a IMemoryOwner with
         member this.Memory = Memory.Empty
@@ -33,7 +35,7 @@ type PoolFactory =
 type 'a PooledList(pool: 'a MemoryPool, increment: int, cleanup: 'a -> unit) =
 
     let mutable size = 0
-    let mutable lease: 'a IMemoryOwner = EmptyLease.Get()
+    let mutable lease: 'a IMemoryOwner = EmptyLease.Instance
 
     let nextSize () =
         if size > Int32.MaxValue - increment then
@@ -105,7 +107,7 @@ type 'a PooledList(pool: 'a MemoryPool, increment: int, cleanup: 'a -> unit) =
 
         lease.Memory.Span.Clear()
         lease.Dispose()
-        lease <- EmptyLease.Get()
+        lease <- EmptyLease<'a>.Instance
         size <- 0
 
     interface IDisposable with

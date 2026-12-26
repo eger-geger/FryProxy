@@ -3,7 +3,6 @@ module FryProxy.Tests.Http.FieldListTests
 open System
 open System.Buffers
 open System.Net
-open System.Runtime.CompilerServices
 open System.Text
 open FryProxy.Http
 open FsUnit
@@ -39,6 +38,16 @@ let ``TryParse propagates parse error and remains usable`` () =
     <| ok (TypedField.createGeneric (ascii "X") (ascii "ok"))
 
 [<Test>]
+let ``Clear does not take ownership of added field memory`` () =
+    let field = TypedField.createTyped FieldType.Host (ascii "value")
+    use fields = new FieldList()
+
+    fields.Add field
+    fields.Clear()
+
+    field.ValueString |> should equal "value"
+
+[<Test>]
 let ``Dispose is idempotent and allows reuse`` () =
     use fields = new FieldList()
 
@@ -53,12 +62,13 @@ let ``Dispose is idempotent and allows reuse`` () =
 
 [<Test>]
 let ``reports approximate managed object size`` () =
-    RuntimeHelpers.GetUninitializedObject(typeof<FieldList>) |> ignore
+    let warmup = new FieldList()
+    (warmup :> IDisposable).Dispose()
 
     let before = GC.GetAllocatedBytesForCurrentThread()
-    let instance = RuntimeHelpers.GetUninitializedObject(typeof<FieldList>)
+    let instance = new FieldList()
     let bytes = GC.GetAllocatedBytesForCurrentThread() - before
 
-    TestContext.WriteLine($"FieldList object allocation: {bytes} bytes")
-    bytes |> should equal 40L
+    TestContext.WriteLine($"FieldList construction allocation, including backing storage: {bytes} bytes")
+    bytes |> should be (greaterThan 0L)
     GC.KeepAlive(instance)

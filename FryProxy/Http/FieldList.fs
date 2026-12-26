@@ -30,6 +30,10 @@ type FieldList(pool: PoolFactory) =
     /// <summary>Creates a field list backed by the default shared memory pools.</summary>
     new() = new FieldList(PoolFactory.Default())
 
+    /// <summary>Adds a typed field to this list without taking ownership of its backing memory.</summary>
+    /// <param name="field">The typed field to append.</param>
+    member _.Add(field: TypedField) = fields.Append field
+
     /// <summary>Parses an HTTP field line into pooled storage and appends the resulting field to this list.</summary>
     /// <param name="seq">The raw HTTP field line bytes, optionally terminated by LF or CRLF.</param>
     /// <returns>The parsed <see cref="T:FryProxy.Http.TypedField"/>, or an HTTP status code when the line is invalid or exceeds <see cref="F:System.Int32.MaxValue"/> bytes.</returns>
@@ -67,7 +71,10 @@ type FieldList(pool: PoolFactory) =
                     do lease.Dispose()
                     err
 
+    /// <summary>Clears the fields and releases pooled storage, leaving this list reusable.</summary>
+    member _.Clear() =
+        fields.Clear()
+        rented.Clear()
+
     interface IDisposable with
-        member _.Dispose() =
-            fields.Clear()
-            rented.Clear()
+        member this.Dispose() = this.Clear()
