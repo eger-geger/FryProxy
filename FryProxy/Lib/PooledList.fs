@@ -5,12 +5,12 @@ open System.Buffers
 
 /// <summary>An empty memory owner used before a pooled buffer is rented.</summary>
 /// <typeparam name="'a">The type of items stored in the memory.</typeparam>
-type 'a EmptyLease private () =
+[<Struct>]
+type 'a EmptyLease =
+    static let ref: 'a IMemoryOwner = new EmptyLease<'a>()
 
-    static let instance = new EmptyLease<'a>()
-
-    /// <summary>Gets the empty lease for the requested item type.</summary>
-    static member Instance = instance
+    /// Gets the shared empty lease reference.
+    static member Ref = ref
 
     interface 'a IMemoryOwner with
         member this.Memory = Memory.Empty
@@ -32,35 +32,32 @@ type PoolFactory =
 /// <param name="increment">The positive number of additional items requested whenever storage must grow.</param>
 /// <param name="cleanup">The callback invoked for each appended item when the list is cleared or disposed.</param>
 /// <exception cref="ArgumentException">The increment is zero or negative.</exception>
-type 'a PooledList(pool: 'a MemoryPool, increment: int, cleanup: 'a -> unit) =
+/// <remarks>Do not copy this mutable value type; copies share the pooled lease but maintain independent list state.</remarks>
+[<Struct>]
+type 'a PooledList =
+    val private pool: 'a MemoryPool
+    val private cleanup: 'a -> unit
+    val mutable private lease: 'a IMemoryOwner
+    
+    val private increment: int
+    val mutable private size: int
 
-    let mutable size = 0
-    let mutable lease: 'a IMemoryOwner = EmptyLease.Instance
-
-    let nextSize () =
-        if size > Int32.MaxValue - increment then
-            invalidOp "List size exceeds maximum allowed"
-        else
-            size + increment
-
-    let validate () =
+    new(pool: 'a MemoryPool, increment: int, cleanup: 'a -> unit) =
         if increment <= 0 then
             invalidArg (nameof increment) "Must be positive"
 
-    let checkedIndex index =
-        if index < 0 || index >= size then
-            raise (IndexOutOfRangeException $"Attempted accessing item #{index} beyond list size {size}")
-        else
-            index
-
-    do validate ()
+        { size = 0
+          pool = pool
+          cleanup = cleanup
+          increment = increment
+          lease = EmptyLease.Ref }
 
     /// <summary>Creates a list that uses the shared memory pool unless a pool is supplied.</summary>
     /// <param name="increment">The positive number of additional items requested whenever storage must grow.</param>
     /// <param name="cleanup">The callback invoked for each appended item when the list is cleared or disposed.</param>
     /// <param name="pool">The pool used to rent storage; defaults to the shared pool for the item type.</param>
     new(increment: int, ?cleanup: 'a -> unit, ?pool: 'a MemoryPool) =
-        new PooledList<'a>(defaultArg pool MemoryPool<'a>.Shared, increment, defaultArg cleanup ignore)
+        new PooledList<'a>(defaultArg pool MemoryPool.Shared, increment, defaultArg cleanup ignore)
 
     /// <summary>Creates a disposable-item list that uses the shared memory pool unless a pool is supplied.</summary>
     /// <param name="increment">The positive number of additional items requested whenever storage must grow.</param>
@@ -71,58 +68,78 @@ type 'a PooledList(pool: 'a MemoryPool, increment: int, cleanup: 'a -> unit) =
 
     /// <summary>Appends an item, renting or growing the pooled storage when needed.</summary>
     /// <param name="item">The item to append.</param>
-    member _.Append(item: 'a) =
-        if size = lease.Memory.Length then
-            let rented = pool.Rent(nextSize ())
-            use old = lease
-            lease <- rented
+    member this.Append(item: 'a) =
+        if this.size = this.lease.Memory.Length then
+            let nextSize =
+                if this.size > Int32.MaxValue - this.increment then
+                    invalidOp "List size exceeds maximum allowed"
+                else
+                    this.size + this.increment
 
-            do old.Memory.CopyTo(lease.Memory)
+            let rented = this.pool.Rent(nextSize)
+            use old = this.lease
+            this.lease <- rented
+
+            do old.Memory.CopyTo(this.lease.Memory)
             do old.Memory.Span.Clear()
 
-        lease.Memory.Span[size] <- item
-        size <- size + 1
+        this.lease.Memory.Span[this.size] <- item
+        this.size <- this.size + 1
 
     /// <summary>Gets the length of the currently held memory buffer.</summary>
     /// <remarks>Capacity is zero before the first append and after clearing; a pool may return more memory than requested.</remarks>
-    member _.Capacity = lease.Memory.Length
+    member this.Capacity = this.lease.Memory.Length
 
     /// <summary>Gets the number of items appended and not yet cleared.</summary>
-    member _.Length = size
+    member this.Length = this.size
 
     /// <summary>Finds the first item accepted by a predicate.</summary>
     /// <param name="predicate">The function that tests each item.</param>
     /// <returns>The first matching item, or <c>ValueNone</c> when no item matches.</returns>
-    member inline _.TryFind([<InlineIfLambda>] predicate: 'a -> bool) =
-        let rec find index =
-            if index = size then
-                ValueNone
-            else
-                let item = lease.Memory.Span[index]
+    member inline this.TryFind([<InlineIfLambda>] predicate: 'a -> bool) =
+        let mutable index = 0
+        let mutable result = ValueNone
 
-                if predicate item then ValueSome item else find (index + 1)
+        while index < this.size && ValueOption.isNone result do
+            let item = this.lease.Memory.Span[index]
 
-        find 0
+            if predicate item then
+                result <- ValueSome item
+
+            index <- index + 1
+
+        result
 
     /// <summary>Gets or sets an appended item by its zero-based index, which must be within the appended item range.</summary>
     /// <exception cref="IndexOutOfRangeException">The index is negative or is greater than or equal to the number of appended items.</exception>
-    member _.Item
-        with get index = lease.Memory.Span[checkedIndex index]
-        and set index value = lease.Memory.Span[checkedIndex index] <- value
+    member this.Item
+        with get index =
+            if index < 0 || index >= this.size then
+                raise (IndexOutOfRangeException $"Attempted accessing item #{index} beyond list size {this.size}")
+
+            this.lease.Memory.Span[index]
+        and set index value =
+            if index < 0 || index >= this.size then
+                raise (IndexOutOfRangeException $"Attempted accessing item #{index} beyond list size {this.size}")
+
+            this.lease.Memory.Span[index] <- value
 
     /// <summary>Runs clean-up for appended items, clears and releases the current buffer, and resets the list for reuse.</summary>
     /// <remarks>Exceptions thrown by the clean-up callback are ignored; clean-up continues with subsequent items.</remarks>
-    member _.Clear() =
-        for i = 0 to size - 1 do
+    member this.Clear() =
+        for i = 0 to this.size - 1 do
             try
-                cleanup lease.Memory.Span[i]
+                this.cleanup this.lease.Memory.Span[i]
             with _ ->
                 ()
 
-        lease.Memory.Span.Clear()
-        lease.Dispose()
-        lease <- EmptyLease<'a>.Instance
-        size <- 0
+        this.lease.Memory.Span.Clear()
+        this.lease.Dispose()
+        this.lease <- EmptyLease<'a>.Ref
+        this.size <- 0
+
+    /// <summary>Clears the list and releases its pooled storage.</summary>
+    member this.Dispose() = this.Clear()
 
     interface IDisposable with
         member this.Dispose() = this.Clear()

@@ -136,7 +136,7 @@ let ``Dispose is idempotent and allows reuse`` () =
     <| ok (TypedField.createGeneric (ascii "Y") (ascii "2"))
 
 [<Test>]
-let ``reports approximate managed object size`` () =
+let ``reports FieldList construction allocation`` () =
     let warmup = new FieldList()
     (warmup :> IDisposable).Dispose()
 
@@ -145,5 +145,5 @@ let ``reports approximate managed object size`` () =
     let bytes = GC.GetAllocatedBytesForCurrentThread() - before
 
     TestContext.WriteLine($"FieldList construction allocation, including backing storage: {bytes} bytes")
-    bytes |> should be (lessThanOrEqualTo 232L)
+    bytes |> should be (lessThanOrEqualTo 184L)
     GC.KeepAlive(instance)

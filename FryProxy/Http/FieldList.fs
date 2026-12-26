@@ -18,8 +18,8 @@ type private FieldLease =
 type FieldList(pool: PoolFactory) =
 
     let bytes = pool.Create()
-    let fields = new PooledList<TypedField>(25, pool = pool.Create())
-    let rented = new PooledList<FieldLease>(2, _.Owner.Dispose(), pool.Create())
+    let mutable fields = new PooledList<TypedField>(25, pool = pool.Create())
+    let mutable rented = new PooledList<FieldLease>(2, _.Owner.Dispose(), pool.Create())
 
     [<TailCall>]
     let rec findAvailableLeaseIndex size i =

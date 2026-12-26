@@ -9,7 +9,7 @@ open NUnit.Framework
 
 [<Test>]
 let ``append uses default pool and indexer rejects items outside the list`` () =
-    use list = new PooledList<int>(2)
+    use mutable list = new PooledList<int>(2)
 
     list.Capacity |> should equal 0
     list.Length |> should equal 0
@@ -31,7 +31,7 @@ let ``append uses default pool and indexer rejects items outside the list`` () =
 
 [<Test>]
 let ``tryFind returns the first item accepted by the predicate`` () =
-    use list = new PooledList<int>(2)
+    use mutable list = new PooledList<int>(2)
 
     list.Append 1
     list.Append 2
@@ -41,7 +41,7 @@ let ``tryFind returns the first item accepted by the predicate`` () =
 
 [<Test>]
 let ``tryFind returns ValueNone when the list is empty or no item matches`` () =
-    use list = new PooledList<int>(2)
+    use mutable list = new PooledList<int>(2)
     let isEven value = value % 2 = 0
 
     list.TryFind isEven |> should equal (ValueNone: int voption)
@@ -53,7 +53,7 @@ let ``tryFind returns ValueNone when the list is empty or no item matches`` () =
 
 [<Test>]
 let ``append grows when actual capacity is full and preserves items`` () =
-    use list = new PooledList<int>(2)
+    use mutable list = new PooledList<int>(2)
 
     list.Append(0)
     let initialCapacity = list.Capacity
@@ -74,7 +74,7 @@ let ``append grows when actual capacity is full and preserves items`` () =
 
 [<Test>]
 let ``clear disposes items and allows reuse`` () =
-    use list = PooledList.Disposable<MemoryStream>(2)
+    use mutable list = PooledList.Disposable<MemoryStream>(2)
     let first = new MemoryStream()
     let second = new MemoryStream()
 
@@ -108,7 +108,7 @@ let ``clear continues when cleanup throws`` () =
         if Object.ReferenceEquals(stream, first) then
             raise (InvalidOperationException("Cleanup failed."))
 
-    use list = new PooledList<MemoryStream>(2, cleanup)
+    use mutable list = new PooledList<MemoryStream>(2, cleanup)
     let second = new MemoryStream()
 
     list.Append(first)
@@ -122,16 +122,16 @@ let ``clear continues when cleanup throws`` () =
 
 [<Test>]
 let ``dispose clears and allows reuse`` () =
-    use list = PooledList.Disposable<MemoryStream>(2)
+    use mutable list = PooledList.Disposable<MemoryStream>(2)
     let first = new MemoryStream()
 
     list.Append(first)
-    (list :> IDisposable).Dispose()
+    list.Dispose()
 
     first.CanRead |> should equal false
     list.Capacity |> should equal 0
     list.Length |> should equal 0
-    (list :> IDisposable).Dispose()
+    list.Dispose()
 
     let reused = new MemoryStream()
     list.Append(reused)
@@ -151,7 +151,7 @@ let ``default pool disposable factory rejects non-positive increment`` increment
 
 [<Test>]
 let ``smallest positive increment is accepted`` () =
-    use list = new PooledList<int>(1)
+    use mutable list = new PooledList<int>(1)
 
     list.Append(1)
 
@@ -161,7 +161,7 @@ let ``smallest positive increment is accepted`` () =
 
 [<Test>]
 let ``omitted cleanup leaves items open after clear and dispose`` () =
-    use list = new PooledList<MemoryStream>(2)
+    use mutable list = new PooledList<MemoryStream>(2)
     let cleared = new MemoryStream()
 
     list.Append(cleared)
@@ -171,28 +171,32 @@ let ``omitted cleanup leaves items open after clear and dispose`` () =
 
     let disposed = new MemoryStream()
     list.Append(disposed)
-    (list :> IDisposable).Dispose()
+    list.Dispose()
 
     disposed.CanRead |> should equal true
 
 [<Test>]
-let ``reports approximate managed object size`` () =
-    RuntimeHelpers.GetUninitializedObject(typeof<PooledList<int>>) |> ignore
+let ``scope disposal cleans up appended items`` () =
+    let stream = new MemoryStream()
 
-    let before = GC.GetAllocatedBytesForCurrentThread()
-    let instance = RuntimeHelpers.GetUninitializedObject(typeof<PooledList<int>>)
-    let bytes = GC.GetAllocatedBytesForCurrentThread() - before
+    let createDisposableList () =
+        use mutable list = PooledList.Disposable<MemoryStream>(1)
+        list.Append stream
+        stream
 
-    TestContext.WriteLine($"PooledList<int> object allocation: {bytes} bytes")
-    bytes |> should equal 48L
-    GC.KeepAlive(instance)
+    createDisposableList () |> ignore
+    stream.CanRead |> should equal false
+
+[<Test>]
+let ``PooledList has expected in-memory size`` () =
+    typeof<PooledList<int>>.IsValueType |> should equal true
+    Unsafe.SizeOf<PooledList<int>>() |> should equal 32
 
 [<Test>]
 let ``indexer setter updates items and rejects indices outside the list`` () =
-    use list = new PooledList<int>(2)
+    use mutable list = new PooledList<int>(2)
 
-    (fun () -> list[0] <- 1)
-    |> should throw typeof<IndexOutOfRangeException>
+    (fun () -> list[0] <- 1) |> should throw typeof<IndexOutOfRangeException>
 
     list.Append 10
     list.Append 20
@@ -204,15 +208,13 @@ let ``indexer setter updates items and rejects indices outside the list`` () =
     list[1] |> should equal 200
     list.Length |> should equal 2
 
-    (fun () -> list[2] <- 300)
-    |> should throw typeof<IndexOutOfRangeException>
+    (fun () -> list[2] <- 300) |> should throw typeof<IndexOutOfRangeException>
 
-    (fun () -> list[-1] <- 300)
-    |> should throw typeof<IndexOutOfRangeException>
+    (fun () -> list[-1] <- 300) |> should throw typeof<IndexOutOfRangeException>
 
 [<Test>]
 let ``indexer setter updates survive list growth`` () =
-    use list = new PooledList<int>(2)
+    use mutable list = new PooledList<int>(2)
 
     list.Append 0
     let initialCapacity = list.Capacity
