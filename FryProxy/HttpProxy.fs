@@ -132,13 +132,15 @@ type 'T HttpProxy when 'T: (new: unit -> 'T) and 'T :> IResponseContext<'T>
                 RequestHandler(fun req ->
                     ValueTask.ofTask
                     <| task {
-                        match Request.tryResolveTarget req.Header with
+                        match Request.tryResolveTarget req.RequestHead with
                         | ValueNone -> return Response.plainText 400us "Unable to determine target host", new 'T()
                         | ValueSome target ->
                             let! conn = establishPlainConnection target
                             serverCnx <- conn
 
-                            let upstreamReq = { req with Header.RequestLine.Version = HTTP11 }
+                            let upstreamReq =
+                                { req with
+                                    RequestMessage.RequestHead.RequestLine.Version = HTTP11 }
 
                             do! Request.encodeToPipeAsync upstreamReq conn.Writer |> ValueTask.ignore<_>
                             let! resp, ctx = (Handlers.readResponse |> RequestHandler.withContext) conn

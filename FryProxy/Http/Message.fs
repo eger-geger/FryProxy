@@ -84,14 +84,14 @@ module Message =
     /// Matches upfront known content of non-zero size
     let (|HasContentLength|_|) fields =
         ContentLength.TryFind fields
-        |> Option.map (_.ContentLength)
+        |> Option.map _.ContentLength
         |> Option.bind (fun l -> if l > 0UL then Some l else None)
 
     /// Matches content split into variable-sized chunks
     let (|HasChunkedEncoding|_|) fields =
         let encoding =
             TransferEncoding.TryFind fields
-            |> Option.map (_.TransferEncoding)
+            |> Option.map _.TransferEncoding
             |> Option.bind List.tryLast
 
         match encoding with

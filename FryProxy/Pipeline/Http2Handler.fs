@@ -73,7 +73,7 @@ let tryCreateRequestMessage (fields: FieldPack list) (chunkReader: ChannelReader
     rawFields
     |> tryDecodeRequestLine
     |> ValueOption.map (fun (rl, fields) ->
-        { Header = { RequestLine = { rl with Version = HTTP11 }; Fields = fields }
+        { RequestHead = { RequestLine = { rl with Version = HTTP11 }; Fields = fields }
           Body = body })
 
 let private reply
@@ -87,11 +87,11 @@ let private reply
         trace $"[REPLY] sending #{h2s.Id} request to upstream"
         let! response, _ = pipeline.Invoke(req)
 
-        let status = FieldOf { Status = response.Header.StatusLine.Code }
+        let status = FieldOf { Status = response.ResponseHead.StatusLine.Code }
 
         if not cancel.IsCancellationRequested then
             trace $"[REPLY] sending status={status} to #{h2s.Id} flow control"
-            do! chan.WriteAsync(OutboundMessage.Headers(h2s.Id, status :: response.Header.Fields))
+            do! chan.WriteAsync(OutboundMessage.Headers(h2s.Id, status :: response.ResponseHead.Fields))
 
         let! body = MessageBody.read response.Body
 

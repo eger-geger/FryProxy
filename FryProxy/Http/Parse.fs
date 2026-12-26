@@ -63,7 +63,7 @@ let continueLine: Parser<StatusLine> =
     }
 
 /// Consume request line and HTTP headers.
-let requestHeader: RequestHeader Parser =
+let requestHeader: RequestMessageHead Parser =
     bufferedParser {
         let! line = requestLine
         let! fields = fields
@@ -71,7 +71,7 @@ let requestHeader: RequestHeader Parser =
     }
 
 /// Consume response line and HTTP headers.
-let responseHeader: ResponseHeader Parser =
+let responseHeader: ResponseMessageHead Parser =
     bufferedParser {
         let! line = statusLine
         let! fields = fields
@@ -130,7 +130,7 @@ let request: RequestMessage Parser =
         let! header = requestHeader
         do! emptyLine
         let! body = parseBody header.Fields
-        return { Header = header; Body = body }
+        return { RequestHead = header; Body = body }
     }
 
 /// Consume HTTP response message.
@@ -139,5 +139,5 @@ let response: ResponseMessage Parser =
         let! header = responseHeader
         do! emptyLine
         let! body = parseBody header.Fields
-        return { Header = header; Body = body }
+        return { ResponseHead = header; Body = body }
     }

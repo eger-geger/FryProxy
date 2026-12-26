@@ -33,7 +33,7 @@ type Via =
         static member Name = "Via"
 
         member this.Encode() =
-            this.Via |> List.map (_.Encode()) |> Field.joinValues
+            this.Via |> List.map _.Encode() |> Field.joinValues
 
         static member TryDecode values =
             values

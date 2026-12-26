@@ -48,7 +48,7 @@ let replaceDefaultHost (req: RequestMessage) (next: _ RequestHandler) =
 
 
     { req with
-        Header.Fields = req.Header.Fields |> List.map replaceTestContainersHost }
+        RequestHead.Fields = req.RequestHead.Fields |> List.map replaceTestContainersHost }
     |> next.Invoke
 
 
@@ -213,7 +213,7 @@ let testRequestTimeout ct =
 [<Test; CancelAfter(10_000)>]
 let testRequestTimeoutAfterReadingHeader ct =
     let request: RequestMessage =
-        { Header =
+        { RequestHead =
             { RequestLine = RequestLine.create11 HttpMethod.Get "/example.org"
               Fields =
                 [ FieldOf { Host = WiremockFixture.HttpUri.Authority }
@@ -224,14 +224,14 @@ let testRequestTimeoutAfterReadingHeader ct =
     let proxyClient = ProxyClient.executeRequest ct ("localhost", transparentProxy.Port)
 
     task {
-        let! { Header = { StatusLine = status } }, _ = proxyClient request
+        let! { ResponseHead = { StatusLine = status } }, _ = proxyClient request
         status.Code |> should equal (uint16 HttpStatusCode.RequestTimeout)
     }
 
 [<Test; CancelAfter(10_000)>]
 let testGatewayTimeout ct =
     let makeReq addr : RequestMessage =
-        { Header =
+        { RequestHead =
             { RequestLine = RequestLine.create11 HttpMethod.Get "/example.org"
               Fields = [ FieldOf { Host = addr } ] }
           Body = Empty }
@@ -243,20 +243,20 @@ let testGatewayTimeout ct =
 
         server.Start()
 
-        let! { Header = { StatusLine = status } }, _ = server.LocalEndpoint.ToString() |> makeReq |> proxyClient
+        let! { ResponseHead = { StatusLine = status } }, _ = server.LocalEndpoint.ToString() |> makeReq |> proxyClient
 
         status.Code |> should equal (uint16 HttpStatusCode.GatewayTimeout)
     }
 
 let invalidRequests () : RequestMessage seq =
     let exampleGet: RequestMessage =
-        { Header =
+        { RequestHead =
             { RequestLine = RequestLine.create11 HttpMethod.Get "/example.org"
               Fields = [ FieldOf { Host = "localhost:8080" } ] }
           Body = MessageBody.Empty }
 
     let httpBinPost: RequestMessage =
-        { Header =
+        { RequestHead =
             { RequestLine = RequestLine.create11 HttpMethod.Post HttpBinPath
               Fields =
                 [ FieldOf { Host = "localhost:8080" }
@@ -289,7 +289,7 @@ let testBadRequest (request: RequestMessage) ct =
         let! content = MessageBody.read resp.Body
         do! TestContext.Error.WriteAsync(Encoding.ASCII.GetString(content.Span))
 
-        resp.Header.StatusLine.Code |> should equal (uint16 HttpStatusCode.BadRequest)
+        resp.ResponseHead.StatusLine.Code |> should equal (uint16 HttpStatusCode.BadRequest)
     }
 
 let invalidResponses () =
@@ -304,7 +304,7 @@ let invalidResponses () =
 [<TestCaseSource(nameof invalidResponses); CancelAfter(1_000)>]
 let testBadGateway (response: string) ct =
     let makeReq addr : RequestMessage =
-        { Header =
+        { RequestHead =
             { RequestLine = RequestLine.create11 HttpMethod.Get $"http://{addr}/"
               Fields = [] }
           Body = MessageBody.Empty }
@@ -335,7 +335,7 @@ let testBadGateway (response: string) ct =
         let! content = MessageBody.read resp.Body
         do! TestContext.Out.WriteAsync(Encoding.ASCII.GetString(content.Span))
 
-        resp.Header.StatusLine.Code |> should equal (uint16 HttpStatusCode.BadGateway)
+        resp.ResponseHead.StatusLine.Code |> should equal (uint16 HttpStatusCode.BadGateway)
     }
 
 [<Test>]
@@ -355,7 +355,7 @@ let testUnsupportedHttpVersion ct =
     let client = ProxyClient.executeRequest ct ("localhost", opaqueProxy.Port)
 
     let req: RequestMessage =
-        { Header =
+        { RequestHead =
             { RequestLine =
                 { Version = Version.create 0uy 9uy
                   Method = HttpMethod.Get
@@ -364,7 +364,7 @@ let testUnsupportedHttpVersion ct =
           Body = MessageBody.Empty }
 
     task {
-        let! { Header = { StatusLine = status } }, body = client req
+        let! { ResponseHead = { StatusLine = status } }, body = client req
         use _ = body
 
         status.Code |> should equal 505us

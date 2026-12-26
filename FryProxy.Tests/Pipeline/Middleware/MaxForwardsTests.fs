@@ -16,7 +16,7 @@ let reqBody =
     MemoryByteSeq(Encoding.ASCII.GetBytes "How far can we you push humankind?")
 
 let traceRequest: RequestMessage =
-    { Header =
+    { RequestHead =
         { RequestLine = { Version = HTTP11; Method = HttpMethod.Trace; Target = "http://proxy.org/" }
           Fields =
             [ FieldOf { MaxForwards = 1u }
@@ -54,7 +54,8 @@ let ``produces response when value is zero`` () =
 
 let notApplicableCases =
     [ traceRequest |> Request.withoutField NameOf<MaxForwards>
-      { traceRequest with Header.RequestLine.Method = HttpMethod.Get } ]
+      { traceRequest with
+          RequestHead.RequestLine.Method = HttpMethod.Get } ]
 
 [<TestCaseSource(nameof notApplicableCases)>]
 let ``delegates to next handler`` req =

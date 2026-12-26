@@ -32,7 +32,7 @@ module FieldModel =
     let TryFind<'F when 'F :> 'F IFieldModel> fields =
         fields
         |> Field.tryFind 'F.Name
-        |> Option.map (_.Value)
+        |> Option.map _.Value
         |> Option.bind 'F.TryDecode
 
     /// Attempt to extract and decode a field from the list.
@@ -56,5 +56,5 @@ module FieldModel =
         static member TryFind fields =
             fields
             |> Field.tryFind 'F.Name
-            |> Option.map (_.Value)
+            |> Option.map _.Value
             |> Option.bind 'F.TryDecode

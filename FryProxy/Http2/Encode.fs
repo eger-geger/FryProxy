@@ -15,7 +15,7 @@ let inline writeUint32 value (dest: byte IBufferWriter) =
     dest.Advance(4)
 
 let inline writeByte value (dest: byte IBufferWriter) =
-    dest.GetSpan(1).Item(0) <- value
+    dest.GetSpan(1).Item 0 <- value
     dest.Advance(1)
 
 let inline writeUint16 value (dest: byte IBufferWriter) =

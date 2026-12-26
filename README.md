@@ -124,12 +124,12 @@ content is copied explicitly.
 
 ```fsharp
 [<Struct>]
-type RequestHeader =
+type RequestHead =
     { RequestLine: RequestLine
       Fields: Field list }
 
 [<Struct>]
-type ResponseHeader =
+type ResponseHead =
     { StatusLine: StatusLine
       Fields: Field list }
 
@@ -141,12 +141,12 @@ type MessageBody =
 
 [<Struct>]
 type RequestMessage =
-    { Header: RequestHeader
+    { RequestHead: RequestHead
       Body: MessageBody }
 
 [<Struct>]
 type ResponseMessage =
-    { Header: ResponseHeader
+    { ResponseHead: ResponseHead
       Body: MessageBody }
 ```
 

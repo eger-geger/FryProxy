@@ -15,13 +15,13 @@ let inline whenMatch condition (a: _ RequestHandler) req (b: _ RequestHandler) =
 
 /// Resolve a request target for another handler or respond with a bad request.
 let resolveTarget (next: Target * RequestMessage -> 'a ContextualResponse) (req: RequestMessage) =
-    match Request.tryResolveTarget req.Header with
+    match Request.tryResolveTarget req.RequestHead with
     | ValueSome target -> next (target, req)
     | ValueNone -> Response.plainText 400us "Unable to determine target host" |> toContextual
 
 /// Handles CONNECT requests by establishing a tunnel using provided factory.
 let tunnel<'Tunnel, 'T when 'T :> ITunnelAware<'Tunnel, 'T>> (factory: Target -> _ ValueTask) =
-    whenMatch (fun req -> req.Header.RequestLine.Method = HttpMethod.Connect)
+    whenMatch (fun req -> req.RequestHead.RequestLine.Method = HttpMethod.Connect)
     <| resolveTarget (fun (target, _) ->
         ValueTask.ofTask
         <| task {
@@ -37,17 +37,18 @@ let tunnel<'Tunnel, 'T when 'T :> ITunnelAware<'Tunnel, 'T>> (factory: Target ->
 
 
 /// Drop 'Connection' request field and determine whether client connection can be reused.
-let clientConnection (req: RequestMessage) (next: #IClientConnectionAware<_> RequestHandler) =
-    let httpVer = req.Header.RequestLine.Version
-    let connField, requestFields = TryPop<Connection> req.Header.Fields
+let clientConnection req (next: #IClientConnectionAware<_> RequestHandler) =
+    let httpVer = req.RequestHead.RequestLine.Version
+    let connField, requestFields = TryPop<Connection> req.RequestHead.Fields
 
     let keepAlive = connField |> Option.map fst |> Connection.isPersistent httpVer
 
     ValueTask.ofTask
     <| task {
-        let! resp, ctx = next.Invoke({ req with Header.Fields = requestFields })
+        let! resp, ctx = next.Invoke { req with RequestMessage.RequestHead.Fields = requestFields }
+
         let ctx' = ctx.WithKeepClientConnection keepAlive
-        let fields = resp.Header.Fields |> TryPop<Connection> |> snd
+        let fields = resp.ResponseHead.Fields |> TryPop<Connection> |> snd
         let connIdx = connField |> Option.map snd |> Option.defaultValue fields.Length
 
         let fields' =
@@ -55,7 +56,12 @@ let clientConnection (req: RequestMessage) (next: #IClientConnectionAware<_> Req
             |> ValueOption.map (List.insertAt connIdx >> (|>) fields)
             |> ValueOption.defaultValue fields
 
-        return { resp with Header.Fields = fields'; Header.StatusLine.Version = httpVer }, ctx'
+        let responseHead =
+            { resp.ResponseHead with
+                Fields = fields'
+                ResponseMessageHead.StatusLine.Version = httpVer }
+
+        return { resp with ResponseHead = responseHead }, ctx'
     }
 
 
@@ -64,14 +70,14 @@ let upstreamConnection req (next: #IUpstreamConnectionAware<_> RequestHandler) =
     ValueTask.ofTask
     <| task {
         let! resp, ctx = next.Invoke req
-        let httpVer = resp.Header.StatusLine.Version
-        let connField, respFields = TryPop<Connection> resp.Header.Fields
+        let httpVer = resp.ResponseHead.StatusLine.Version
+        let connField, respFields = TryPop<Connection> resp.ResponseHead.Fields
 
         let keepAlive =
-            resp.Header.StatusLine.Code < 300us
+            resp.ResponseHead.StatusLine.Code < 300us
             && connField |> Option.map fst |> Connection.isPersistent httpVer
 
-        return { resp with Header.Fields = respFields }, ctx.WithKeepUpstreamConnection keepAlive
+        return { resp with ResponseMessage.ResponseHead.Fields = respFields }, ctx.WithKeepUpstreamConnection keepAlive
     }
 
 /// Add or update 'Via' response and request field.
@@ -80,28 +86,34 @@ let viaField hop req (next: _ RequestHandler) =
 
     ValueTask.ofTask
     <| task {
-        let! resp, ctx = next.Invoke({ req with Header.Fields = appendHop req.Header.Fields })
+        let! resp, ctx =
+            next.Invoke
+                { req with
+                    RequestMessage.RequestHead.Fields = appendHop req.RequestHead.Fields }
 
-        return { resp with Header.Fields = appendHop resp.Header.Fields }, ctx
+        return
+            { resp with
+                ResponseMessage.ResponseHead.Fields = appendHop resp.ResponseHead.Fields },
+            ctx
     }
 
 /// Update 'MaxForwards' header field value in request message before invoking the next handler or produce
 /// a trace response if value is zero.
 let maxForwards (req: RequestMessage) (next: _ RequestHandler) =
-    let method = req.Header.RequestLine.Method
+    let method = req.RequestHead.RequestLine.Method
 
     if not (method = HttpMethod.Trace || method = HttpMethod.Options) then
         next.Invoke req
     else
-        match TryPop<MaxForwards> req.Header.Fields with
+        match TryPop<MaxForwards> req.RequestHead.Fields with
         | Some({ MaxForwards = 0u }, _), _ -> Response.trace req |> toContextual
         | Some({ MaxForwards = n }, i), fields ->
             next.Invoke
                 { req with
-                    Header.Fields = List.insertAt i (FieldOf { MaxForwards = n - 1u }) fields }
+                    RequestMessage.RequestHead.Fields = List.insertAt i (FieldOf { MaxForwards = n - 1u }) fields }
         | None, _ -> next.Invoke req
 
 let requestVersionHttp1 (req: RequestMessage) (next: _ RequestHandler) =
-    match req.Header.RequestLine.Version with
+    match req.RequestHead.RequestLine.Version with
     | v when v = HTTP11 || v = HTTP10 -> next.Invoke req
     | _ -> Response.emptyStatus HttpStatusCode.HttpVersionNotSupported |> toContextual

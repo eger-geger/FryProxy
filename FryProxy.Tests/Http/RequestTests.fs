@@ -15,13 +15,13 @@ let private ascii (value: string) = Encoding.ASCII.GetBytes value
 
 let private buffer (bytes: byte[]) = MemoryByteSeq(bytes.AsMemory())
 
-let private request body : RequestMessage =
-    { Header =
+let private request body =
+    { RequestHead =
         { RequestLine = RequestLine.create11 HttpMethod.Get "/"
           Fields = [ { Name = "Host"; Value = "example.test" } ] }
       Body = body }
 
-let private requestHeader fields : RequestHeader =
+let private requestHeader fields =
     { RequestLine = RequestLine.create11 HttpMethod.Get "/"; Fields = fields }
 
 let private capture (encode: WriterTask) =
@@ -43,7 +43,7 @@ let private headerCases =
           .SetName("request header with fields") ]
 
 [<TestCaseSource(nameof headerCases)>]
-let testEncodeHeaderToPipe (header: RequestHeader) =
+let testEncodeHeaderToPipe (header: RequestMessageHead) =
     let writer = ArrayBufferWriter()
     Request.encodeHeaderToPipe header writer
     writer.WrittenSpan.ToArray()

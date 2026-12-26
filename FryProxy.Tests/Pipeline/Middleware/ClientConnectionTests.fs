@@ -24,7 +24,7 @@ type CaptureCtx =
 
 
 let request: RequestMessage =
-    { Header =
+    { RequestHead =
         { RequestLine = RequestLine.create11 HttpMethod.Get "http://example.org/"
           Fields = [] }
       Body = MessageBody.Empty }
@@ -35,12 +35,14 @@ let capture req =
     (response, CaptureCtx(req)) |> ValueTask.FromResult
 
 let closeConnectionCases =
-    [ TestCaseData({ request with Header.Fields = [ Connection.CloseField ] }, [ Connection.CloseField ])
-      TestCaseData({ request with Header.RequestLine.Version = HTTP10 }, List.empty<Field>)
+    [ TestCaseData({ request with RequestHead.Fields = [ Connection.CloseField ] }, [ Connection.CloseField ])
+      TestCaseData({ request with RequestHead.RequestLine.Version = HTTP10 }, List.empty<Field>)
       TestCaseData(
           { request with
-              Header.Fields = [ Connection.CloseField ]
-              Header.RequestLine.Version = HTTP10 },
+              RequestHead =
+                  { request.RequestHead with
+                      Fields = [ Connection.CloseField ]
+                      RequestMessageHead.RequestLine.Version = HTTP10 } },
           List.empty<Field>
       ) ]
 
@@ -50,23 +52,27 @@ let ``should close connection`` req respFields =
         let! resp, ctx = Middleware.clientConnection req capture
 
         ctx.Keep |> should equal false
-        ctx.Request.Value |> should equal { req with Header.Fields = [] }
+        ctx.Request.Value |> should equal { req with RequestHead.Fields = [] }
 
         resp
         |> should
             equal
             { response with
-                Header.Fields = respFields
-                Header.StatusLine.Version = req.Header.RequestLine.Version }
+                ResponseHead =
+                    { response.ResponseHead with
+                        Fields = respFields
+                        ResponseMessageHead.StatusLine.Version = req.RequestHead.RequestLine.Version } }
     }
 
 let keepConnectionCases =
     [ TestCaseData(request, List.empty<Field>)
-      TestCaseData({ request with Header.Fields = [ Connection.KeepAliveField ] }, List.empty<Field>)
+      TestCaseData({ request with RequestHead.Fields = [ Connection.KeepAliveField ] }, List.empty<Field>)
       TestCaseData(
           { request with
-              Header.RequestLine.Version = HTTP10
-              Header.Fields = [ Connection.KeepAliveField ] },
+              RequestHead =
+                  { request.RequestHead with
+                      RequestMessageHead.RequestLine.Version = HTTP10
+                      Fields = [ Connection.KeepAliveField ] } },
           [ Connection.KeepAliveField ]
       ) ]
 
@@ -76,12 +82,12 @@ let ``should keep connection`` req respFields =
         let! resp, ctx = Middleware.clientConnection req capture
 
         ctx.Keep |> should equal true
-        ctx.Request.Value |> should equal { req with Header.Fields = [] }
+        ctx.Request.Value |> should equal { req with RequestHead.Fields = [] }
 
-        resp
-        |> should
-            equal
-            { response with
-                Header.Fields = respFields
-                Header.StatusLine.Version = req.Header.RequestLine.Version }
+        resp |> should equal
+        <| { response with
+               ResponseHead =
+                   { response.ResponseHead with
+                       Fields = respFields
+                       ResponseMessageHead.StatusLine.Version = req.RequestHead.RequestLine.Version } }
     }

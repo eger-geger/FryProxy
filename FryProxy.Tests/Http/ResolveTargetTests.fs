@@ -25,4 +25,4 @@ let samples =
     }
 
 [<TestCaseSource(nameof samples)>]
-let testResolveTarget (header: RequestHeader) = Request.tryResolveTarget header
+let testResolveTarget (header: RequestMessageHead) = Request.tryResolveTarget header

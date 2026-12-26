@@ -598,7 +598,7 @@ let testPeekHttpVersionDoesNotConsumeBytes () =
         ver |> should equal (struct (1uy, 1uy))
 
         let! req = Parser.run rb.Reader FryProxy.Http.Parse.request
-        req.Header.RequestLine.Method.Method |> should equal "GET"
+        req.RequestHead.RequestLine.Method.Method |> should equal "GET"
     }
 
 [<TestCase("INVALID / HTTP/1.1\r\n")>]

@@ -18,7 +18,7 @@ let private ascii (value: string) = Encoding.ASCII.GetBytes value
 
 let private buffer (bytes: byte[]) = MemoryByteSeq(bytes.AsMemory())
 
-let private responseHeader fields : ResponseHeader =
+let private responseHeader fields : ResponseMessageHead =
     { StatusLine = StatusLine.create HTTP11 200us "OK"; Fields = fields }
 
 let private capture (encode: WriterTask) =
@@ -36,7 +36,7 @@ let private capture (encode: WriterTask) =
 [<Test>]
 let traceTest () =
     let req: RequestMessage =
-        { Header =
+        { RequestHead =
             { RequestLine = { Method = HttpMethod.Trace; Version = HTTP11; Target = "/" }
               Fields =
                 [ FieldOf { Host = "localhost" }
@@ -53,7 +53,7 @@ let traceTest () =
         |> Encoding.ASCII.GetBytes
 
     let resp: ResponseMessage =
-        { Header =
+        { ResponseHead =
             { StatusLine = StatusLine.createDefault 200us
               Fields =
                 [ FieldOf ContentType.MessageHttp
@@ -69,7 +69,7 @@ let private headerCases =
           .SetName("response header with fields") ]
 
 [<TestCaseSource(nameof headerCases)>]
-let testEncodeHeaderToPipe (header: ResponseHeader) =
+let testEncodeHeaderToPipe (header: ResponseMessageHead) =
     let writer = ArrayBufferWriter()
     Response.encodeHeaderToPipe header writer
     writer.WrittenSpan.ToArray()
@@ -78,7 +78,7 @@ let testEncodeHeaderToPipe (header: ResponseHeader) =
 let ``encodeToPipeAsync writes response header and body`` () =
     task {
         let message: ResponseMessage =
-            { Header = responseHeader [ { Name = "Content-Length"; Value = "7" } ]
+            { ResponseHead = responseHeader [ { Name = "Content-Length"; Value = "7" } ]
               Body = Sized(buffer <| ascii "payload") }
 
         let! actual = capture (Response.encodeToPipeAsync message)
@@ -93,7 +93,7 @@ let ``encodeToPipeAsync stops after a canceled header flush`` () =
         let pipe = Pipe()
 
         let message: ResponseMessage =
-            { Header = responseHeader [ { Name = "Content-Length"; Value = "4" } ]
+            { ResponseHead = responseHeader [ { Name = "Content-Length"; Value = "4" } ]
               Body = Sized(buffer <| ascii "body") }
 
         pipe.Writer.CancelPendingFlush()

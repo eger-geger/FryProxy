@@ -21,7 +21,7 @@ type ConCtx =
 
 
 let request: RequestMessage =
-    { Header =
+    { RequestHead =
         { RequestLine = RequestLine.create11 HttpMethod.Get "http://example.org/"
           Fields = [] }
       Body = MessageBody.Empty }
@@ -29,7 +29,11 @@ let request: RequestMessage =
 let responder ver fields _ =
     let empty = Response.empty 200us
 
-    { empty with Header.StatusLine.Version = ver; Header.Fields = fields }
+    { empty with
+        ResponseHead =
+            { empty.ResponseHead with
+                ResponseMessageHead.StatusLine.Version = ver
+                Fields = fields } }
     |> ValueTask.FromResult
 
 
@@ -52,7 +56,7 @@ let ``should detect keepAlive and drop connection field`` ver fields =
     task {
         let! resp, ctx = Middleware.upstreamConnection request handler
 
-        resp.Header.Fields |> should be Empty
+        resp.ResponseHead.Fields |> should be Empty
 
         return ctx.KeepAlive
     }

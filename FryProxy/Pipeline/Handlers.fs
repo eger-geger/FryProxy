@@ -21,7 +21,7 @@ let inline failureResponse code message =
     let ctx = connectionAware ()
     let resp = Response.plainText (uint16 code) message
 
-    match resp.Header.StatusLine.Code with
+    match resp.ResponseHead.StatusLine.Code with
     | status when status >= 500us -> resp, ctx.WithKeepUpstreamConnection false
     | status when status >= 400us -> Response.withField Connection.CloseField resp, ctx.WithKeepClientConnection false
     | _ -> resp, ctx
@@ -33,7 +33,7 @@ let writeRequestPrompt (client: IConnection) (req: RequestMessage) (server: ICon
         let promptServer () =
             task {
                 try
-                    do Request.encodeHeaderToPipe req.Header server.Writer
+                    do Request.encodeHeaderToPipe req.RequestHead server.Writer
                     do! server.Writer.FlushAsync() |> ValueTask.ignore<_>
                 with
                 | :? IOTimeoutException -> do gatewayTimeout "sending request header"
@@ -84,7 +84,7 @@ let writeRequestPlain (req: RequestMessage) (server: IConnection) =
 
 /// Choose how to write a request depending on "Expect" header field value.
 let writeRequestResolvingExpectation (client: IConnection) (req: RequestMessage) (server: IConnection) =
-    match TryFind<Expect> req.Header.Fields with
+    match TryFind<Expect> req.RequestHead.Fields with
     | Some f when f.IsContinue -> writeRequestPrompt client req server
     | Some f -> pipelineFailure HttpStatusCode.ExpectationFailed $"Unsupported 'Expect' values: {f.Expect}"
     | None -> writeRequestPlain req server
