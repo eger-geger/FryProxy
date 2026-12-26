@@ -38,7 +38,7 @@ type 'a PooledList =
     val private pool: 'a MemoryPool
     val private cleanup: 'a -> unit
     val mutable private lease: 'a IMemoryOwner
-    
+
     val private increment: int
     val mutable private size: int
 
@@ -52,19 +52,19 @@ type 'a PooledList =
           increment = increment
           lease = EmptyLease.Ref }
 
-    /// <summary>Creates a list that uses the shared memory pool unless a pool is supplied.</summary>
-    /// <param name="increment">The positive number of additional items requested whenever storage must grow.</param>
-    /// <param name="cleanup">The callback invoked for each appended item when the list is cleared or disposed.</param>
+    /// <summary>Creates a list using the shared memory pool unless a pool is supplied.</summary>
     /// <param name="pool">The pool used to rent storage; defaults to the shared pool for the item type.</param>
-    new(increment: int, ?cleanup: 'a -> unit, ?pool: 'a MemoryPool) =
-        new PooledList<'a>(defaultArg pool MemoryPool.Shared, increment, defaultArg cleanup ignore)
+    /// <param name="increment">The positive number of additional items requested whenever storage must grow; defaults to 1.</param>
+    /// <param name="cleanup">The callback invoked for each appended item when the list is cleared or disposed.</param>
+    static member Default(?pool: 'a MemoryPool, ?increment: int, ?cleanup: 'a -> unit) : 'a PooledList =
+        new PooledList<'a>(defaultArg pool MemoryPool.Shared, defaultArg increment 1, defaultArg cleanup ignore)
 
     /// <summary>Creates a disposable-item list that uses the shared memory pool unless a pool is supplied.</summary>
     /// <param name="increment">The positive number of additional items requested whenever storage must grow.</param>
     /// <param name="pool">The pool used to rent storage; defaults to the shared pool for the item type.</param>
     /// <exception cref="ArgumentException">The increment is zero or negative.</exception>
     static member Disposable<'T when 'T :> IDisposable>(increment: int, ?pool: 'T MemoryPool) : 'T PooledList =
-        new PooledList<_>(increment, _.Dispose(), ?pool = pool)
+        PooledList.Default(?pool = pool, ?increment = Some increment, cleanup = _.Dispose())
 
     /// <summary>Appends an item, renting or growing the pooled storage when needed.</summary>
     /// <param name="item">The item to append.</param>
