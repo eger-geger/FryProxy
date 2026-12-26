@@ -22,17 +22,6 @@ type FieldList(pool: PoolFactory) =
     let rented = new PooledList<FieldLease>(2, _.Owner.Dispose(), pool.Create())
 
     [<TailCall>]
-    let rec findField fieldType i =
-        if i = fields.Length then
-            ValueNone
-        else
-            let field = fields[i]
-
-            match field.Kind with
-            | Typed t when t = fieldType -> ValueSome field
-            | _ -> findField fieldType (i + 1)
-
-    [<TailCall>]
     let rec findAvailableLeaseIndex size i =
         if i = rented.Length then ValueNone
         elif size <= rented[i].Available then ValueSome i
@@ -48,7 +37,11 @@ type FieldList(pool: PoolFactory) =
     /// Looks up the first field of the specified type in this collection.
     /// <param name="fieldType">The type of field to find.</param>
     /// <returns>The first matching field, or <c>ValueNone</c> when this list does not contain that type.</returns>
-    member _.TryFind(fieldType: FieldType) = findField fieldType 0
+    member _.TryFind(fieldType: FieldType) =
+        fields.TryFind(fun field ->
+            match field.Kind with
+            | Typed kind -> kind = fieldType
+            | _ -> false)
 
     /// Looks up the first Content-Length field in this collection.
     member this.ContentLength = this.TryFind FieldType.ContentLength

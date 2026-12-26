@@ -30,6 +30,28 @@ let ``append uses default pool and indexer rejects items outside the list`` () =
     |> should throw typeof<IndexOutOfRangeException>
 
 [<Test>]
+let ``tryFind returns the first item accepted by the predicate`` () =
+    use list = new PooledList<int>(2)
+
+    list.Append 1
+    list.Append 2
+    list.Append 4
+
+    list.TryFind(fun value -> value % 2 = 0) |> should equal (ValueSome 2)
+
+[<Test>]
+let ``tryFind returns ValueNone when the list is empty or no item matches`` () =
+    use list = new PooledList<int>(2)
+    let isEven value = value % 2 = 0
+
+    list.TryFind isEven |> should equal (ValueNone: int voption)
+
+    list.Append 1
+    list.Append 3
+
+    list.TryFind isEven |> should equal (ValueNone: int voption)
+
+[<Test>]
 let ``append grows when actual capacity is full and preserves items`` () =
     use list = new PooledList<int>(2)
 

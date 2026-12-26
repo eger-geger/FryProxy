@@ -90,6 +90,20 @@ type 'a PooledList(pool: 'a MemoryPool, increment: int, cleanup: 'a -> unit) =
     /// <summary>Gets the number of items appended and not yet cleared.</summary>
     member _.Length = size
 
+    /// <summary>Finds the first item accepted by a predicate.</summary>
+    /// <param name="predicate">The function that tests each item.</param>
+    /// <returns>The first matching item, or <c>ValueNone</c> when no item matches.</returns>
+    member inline _.TryFind([<InlineIfLambda>] predicate: 'a -> bool) =
+        let rec find index =
+            if index = size then
+                ValueNone
+            else
+                let item = lease.Memory.Span[index]
+
+                if predicate item then ValueSome item else find (index + 1)
+
+        find 0
+
     /// <summary>Gets or sets an appended item by its zero-based index, which must be within the appended item range.</summary>
     /// <exception cref="IndexOutOfRangeException">The index is negative or is greater than or equal to the number of appended items.</exception>
     member _.Item
