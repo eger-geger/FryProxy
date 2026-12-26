@@ -45,6 +45,8 @@ type 'a PooledList =
 
         { size = 0; pool = pool; increment = increment; lease = EmptyLease.Ref }
 
+
+
     /// <summary>Creates a list using the shared memory pool and an increment of one unless values are supplied.</summary>
     /// <param name="pool">The pool used to rent storage; defaults to the shared pool for the item type.</param>
     /// <param name="increment">The positive number of additional items requested whenever storage must grow; defaults to 1.</param>
@@ -100,6 +102,24 @@ type 'a PooledList =
         for index = 0 to this.size - 1 do
             action this.lease.Memory.Span[index]
 
+    /// Copies the appended items into an array, preserving their order.
+    member this.ToArray() =
+        let items = Array.zeroCreate<'a> this.size
+
+        for index = 0 to this.size - 1 do
+            items[index] <- this.lease.Memory.Span[index]
+
+        items
+
+    /// Copies the appended items into an F# list, preserving their order.
+    member this.ToList() =
+        let mutable items = []
+
+        for index = this.size - 1 downto 0 do
+            items <- this.lease.Memory.Span[index] :: items
+
+        items
+
     /// <summary>Gets or sets an appended item by its zero-based index, which must be within the appended item range.</summary>
     /// <exception cref="IndexOutOfRangeException">The index is negative or is greater than or equal to the number of appended items.</exception>
     member this.Item
@@ -118,7 +138,7 @@ type 'a PooledList =
     member this.Clear() =
         this.lease.Memory.Span.Clear()
         this.lease.Dispose()
-        this.lease <- EmptyLease<'a>.Ref
+        this.lease <- EmptyLease.Ref
         this.size <- 0
 
     /// <summary>Clears the list and releases its pooled storage.</summary>

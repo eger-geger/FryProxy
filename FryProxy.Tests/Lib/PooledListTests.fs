@@ -13,6 +13,8 @@ let ``append uses default pool and indexer rejects items outside the list`` () =
 
     list.Capacity |> should equal 0
     list.Length |> should equal 0
+    list.ToArray() |> should equal [||]
+    list.ToList() |> should equal ([]: int list)
 
     (fun () -> list.Item(0) |> ignore)
     |> should throw typeof<IndexOutOfRangeException>
@@ -22,6 +24,8 @@ let ``append uses default pool and indexer rejects items outside the list`` () =
     list.Capacity |> should be (greaterThanOrEqualTo 1)
     list.Length |> should equal 1
     list.Item 0 |> should equal 42
+    list.ToArray() |> should equal [| 42 |]
+    list.ToList() |> should equal [ 42 ]
 
     (fun () -> list.Item(1) |> ignore)
     |> should throw typeof<IndexOutOfRangeException>
@@ -82,8 +86,7 @@ let ``append grows when actual capacity is full and preserves items`` () =
     list.Capacity |> should be (greaterThanOrEqualTo (initialCapacity + 1))
     list.Length |> should equal (initialCapacity + 1)
 
-    [ for index in 0 .. list.Length - 1 -> list.Item(index) ]
-    |> should equal [ 0..initialCapacity ]
+    list.ToArray() |> should equal [| 0..initialCapacity |]
 
 [<Test>]
 let ``increment controls minimum storage growth`` () =
@@ -103,8 +106,7 @@ let ``increment controls minimum storage growth`` () =
     list.Capacity |> should be (greaterThanOrEqualTo (initialCapacity + 2))
     list.Length |> should equal (initialCapacity + 1)
 
-    [ for index in 0 .. list.Length - 1 -> list[index] ]
-    |> should equal [ 1 .. initialCapacity + 1 ]
+    list.ToList() |> should equal [ 1 .. initialCapacity + 1 ]
 
 [<TestCase(0)>]
 [<TestCase(-1)>]
