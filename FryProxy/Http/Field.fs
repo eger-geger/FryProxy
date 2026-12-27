@@ -12,33 +12,32 @@ type Field = { Name: string; Value: string }
 module Field =
 
     let private Names =
-        [ "Host"B
-          "Content-Length"B
-          "Accept"B
-          "Accept-Encoding"B
-          "Accept-Language"B
-          "Authorization"B
-          "Cache-Control"B
-          "Connection"B
-          "Content-Encoding"B
-          "Content-Type"B
-          "Cookie"B
-          "Date"B
-          "ETag"B
-          "Expect"B
-          "If-Modified-Since"B
-          "If-None-Match"B
-          "Last-Modified"B
-          "Location"B
-          "Max-Forwards"B
-          "Range"B
-          "Referer"B
-          "Server"B
-          "Set-Cookie"B
-          "Transfer-Encoding"B
-          "User-Agent"B
-          "Via"B ]
-        |> List.map (fun bytes -> struct (ReadOnlyMemory bytes, Encoding.ASCII.GetString bytes))
+        [ "Host"
+          "Content-Length"
+          "Accept"
+          "Accept-Encoding"
+          "Accept-Language"
+          "Authorization"
+          "Cache-Control"
+          "Connection"
+          "Content-Encoding"
+          "Content-Type"
+          "Cookie"
+          "Date"
+          "ETag"
+          "Expect"
+          "If-Modified-Since"
+          "If-None-Match"
+          "Last-Modified"
+          "Location"
+          "Max-Forwards"
+          "Range"
+          "Referer"
+          "Server"
+          "Set-Cookie"
+          "Transfer-Encoding"
+          "User-Agent"
+          "Via" ]
 
     /// Curried factory accepting name and values
     let inline create name value = { Name = name; Value = value }
@@ -85,25 +84,25 @@ module Field =
         else
             value
 
-    let inline private equalsIgnoreCase (name: byte ReadOnlySequence) (bytes: ReadOnlyMemory<byte>) =
+    let inline private equalsIgnoreCase (name: byte ReadOnlySequence) (canonical: string) =
         let mutable reader = SequenceReader(name)
         let mutable index = 0
         let mutable value = 0uy
         let mutable matches = true
 
         while matches && reader.TryRead(&value) do
-            matches <- toLowerAscii value = toLowerAscii bytes.Span[index]
+            matches <- toLowerAscii value = toLowerAscii (byte canonical[index])
             index <- index + 1
 
         matches
 
     let inline private decodeName (name: byte ReadOnlySequence) =
-        let rec findCanonicalName (names: struct (ReadOnlyMemory<byte> * string) list) : string voption =
+        let rec findCanonicalName (names: string list) : string voption =
             match names with
-            | (bytes, canonical) :: rest ->
-                if int64 bytes.Length <> name.Length then
+            | canonical :: rest ->
+                if int64 canonical.Length <> name.Length then
                     findCanonicalName rest
-                elif equalsIgnoreCase name bytes then
+                elif equalsIgnoreCase name canonical then
                     ValueSome canonical
                 else
                     findCanonicalName rest
