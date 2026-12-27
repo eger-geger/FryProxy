@@ -19,7 +19,7 @@ open System.Diagnostics
 let private trace (msg: string) = Trace.TraceInformation(msg)
 
 [<Literal>]
-let maxFrameSize = FrameSize.Min // TODO: make configurable
+let maxFrameSize = FrameSize.Min
 
 [<TailCall>]
 let rec private closeLocalStreams (closedStreams: StreamId ChannelReader) conn =

@@ -32,9 +32,13 @@ type PendingFields =
 [<StructuredFormatDisplay("{DisplayText}"); DebuggerDisplay("{DisplayText,nq}")>]
 type H2Stream =
     internal
-        { Id: StreamId
+        { /// The identifier of the HTTP/2 stream.
+          Id: StreamId
+          /// The current state of the stream.
           State: StreamState
+          /// The stream's outbound flow-control window.
           Window: FlowControlWindow
+          /// The number of request-body bytes remaining according to the content-length header, if present.
           DataBudget: uint64 voption }
 
 
