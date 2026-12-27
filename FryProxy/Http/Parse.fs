@@ -34,6 +34,33 @@ let field: Field Parser =
 /// Consume sequence of HTTP fields.
 let fields: Parser<Field list> = field |> Parser.eager
 
+/// Consume a single HTTP field and add it to the given field list.
+let typedField (list: FieldList) : unit Parser =
+    let takeField =
+        Parser.decodeThrough '\n'B list.TryParse
+        |> Parser.map (function
+            | Ok _ -> ()
+            | Error status -> raise (ParseError(status.ToString())))
+        |> Parser.commit
+
+    let tryTakeFoldedValue =
+        Parser.decodeThrough '\n'B list.TryParseFoldedValue
+        |> Parser.bind (function
+            | Ok true -> Parser.unit true |> Parser.commit
+            | Ok false -> Parser.unit false |> Parser.reset
+            | Error status -> raise (ParseError(status.ToString())))
+
+    bufferedParser {
+        do! takeField
+
+        while! tryTakeFoldedValue do
+            ()
+    }
+
+/// Consumes a list of HTTP fields and adds them to the given field list.
+let inline fieldList list : unit Parser =
+    typedField list |> Parser.eager |> Parser.ignore
+
 /// Consume HTTP request first line.
 let requestLine: Parser<RequestLine> =
     Parser.decodeThrough '\n'B RequestLine.tryParse

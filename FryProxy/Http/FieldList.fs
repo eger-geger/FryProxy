@@ -140,15 +140,19 @@ type FieldList(pool: PoolFactory) =
                 Ok false
             | Ok foldLen ->
                 let value = lease.Memory.Slice(0, field.Value.Length + foldLen)
+
                 try
                     rented.Append { Used = value.Length; Owner = lease }
                 with _ ->
                     lease.Dispose()
                     reraise ()
-                
+
                 do field.Value.CopyTo(lease.Memory)
                 fields[index] <- { field with Value = value }
                 Ok true
+
+    /// Returns the parsed fields in their current order.
+    member _.ToList() = fields.ToList()
 
     /// Encodes each HTTP field line into a buffer writer without flushing.
     member inline _.EncodeTo(wr: byte IBufferWriter) =

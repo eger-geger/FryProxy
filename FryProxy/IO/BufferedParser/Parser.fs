@@ -23,7 +23,7 @@ let inline bind (binder: 'a -> 'b Parser) (parser: 'a Parser) struct (reader, st
     |> ParseResult.bind (fun struct (s', a) -> binder a (reader, s'))
 
 /// Transform value inside parser.
-let inline map fn (parser: 'a Parser) : 'b Parser =
+let inline map fn ([<InlineIfLambda>] parser: 'a Parser) : 'b Parser =
     parser >> ParseResult.map (fun struct (s', a) -> (s', fn a))
 
 /// Ignore parsed value.
@@ -45,6 +45,13 @@ let inline must msg cond parser : Parser<_> =
             ParseResult.error $"{a} is not {msg}"
 
     parser >> ParseResult.bind validate
+
+let inline reset ([<InlineIfLambda>] parser: 'a Parser) struct (reader, state) : 'a ParseResult =
+    parser (reader, state)
+    |> ParseResult.bind (function
+        | Running _, a -> ParseResult.unit (Running 0u, a)
+        | Yielded _, _ as result -> ParseResult.unit result)
+
 
 /// Discard bytes consumed by parser when it succeeds.
 let inline commit (parser: _ Parser) struct (reader, state) : _ ParseResult =
