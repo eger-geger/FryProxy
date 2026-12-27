@@ -175,18 +175,14 @@ let private executePipelineCore
                         let pong = Frame.ping bytes |> Frame.withFlags PingFlags.ACK
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame pong, connectionCts.Token)
                     | MessageBody(h2s, content) ->
-                        let chunkChan = Map.find h2s.Id requestBodyFrames
-                        do! chunkChan.Writer.WriteAsync(Chunk.ofBuffer content, connectionCts.Token)
-
-                        match content with
-                        | :? IConsumable as streaming ->
-                            trace "[DEMUX] waiting for streaming body to be consumed before advancing"
-                            do! streaming.Consumed
-                        | _ -> ()
+                        let chunks = Map.find h2s.Id requestBodyFrames
+                        
+                        let! pooled = PooledBuffer.FromBuffer(content, ignore)
+                        do! chunks.Writer.WriteAsync(Chunk.ofBuffer pooled, connectionCts.Token)
 
                         if h2s.State = HalfClosedRemote || h2s.State = Closed then
-                            do! chunkChan.Writer.WriteAsync(Chunk.empty, connectionCts.Token)
-                            do chunkChan.Writer.Complete()
+                            do! chunks.Writer.WriteAsync(Chunk.empty, connectionCts.Token)
+                            do chunks.Writer.Complete()
                             requestBodyFrames <- Map.remove h2s.Id requestBodyFrames
                     | HeaderFields(h2s, fields) ->
                         let streamBodyFrames = Channel.CreateUnbounded<Chunk>()

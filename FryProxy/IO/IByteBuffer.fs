@@ -14,6 +14,9 @@ type IByteBuffer =
     /// Slice a buffer to copy only a part of it.
     abstract Slice: start: int * length: uint64 -> IByteBuffer
 
+    /// Asynchronously copy bytes to memory.
+    abstract CopyToAsync: byte Memory -> ValueTask
+
     /// Asynchronously copy bytes to a pipe writer.
     abstract CopyToAsync: PipeWriter -> ValueTask<FlushResult>
 
@@ -70,3 +73,10 @@ type MemoryByteSeq(mem: byte ReadOnlyMemory) =
             MemoryByteSeq(mem.Slice(start, int length))
 
         member _.CopyToAsync(writer: PipeWriter) = writer.WriteAsync(mem)
+
+        member this.CopyToAsync(destination: byte Memory) : ValueTask =
+            if destination.Length < mem.Length then
+                ValueTask.FromException(ArgumentException("Insufficient destination size", nameof destination))
+            else
+                do mem.CopyTo(destination)
+                ValueTask.CompletedTask

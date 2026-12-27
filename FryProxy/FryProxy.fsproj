@@ -52,6 +52,7 @@
         <Compile Include="IO\IConsumable.fs"/>
         <Compile Include="IO\Connection.fs" />
         <Compile Include="IO\BufferSpan.fs"/>
+        <Compile Include="IO\PooledBuffer.fs" />
         <Compile Include="IO\BufferedParser\Types.fs"/>
         <Compile Include="IO\BufferedParser\LazyIter.fs"/>
         <Compile Include="IO\BufferedParser\Parser.fs"/>

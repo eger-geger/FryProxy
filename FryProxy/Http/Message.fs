@@ -75,7 +75,7 @@ module Message =
         fields |> List.filter (fun f -> f.Name <> name)
 
     /// Encode a message body to a pipe writer and return its final flush result.
-    let inline encodeBodyToPipeAsync body pw =
+    let encodeBodyToPipeAsync (body: MessageBody) (pw: PipeWriter) : FlushResult ValueTask =
         match body with
         | Empty -> ValueTask.FromResult <| FlushResult()
         | Sized content -> content.CopyToAsync pw

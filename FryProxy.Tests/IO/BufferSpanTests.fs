@@ -1,5 +1,6 @@
 module FryProxy.Tests.IO.BufferSpanTests
 
+open System
 open System.Buffers
 open System.IO
 open System.IO.Pipelines
@@ -13,6 +14,20 @@ let createPipe (bytes: byte array) =
     do pipe.Writer.Write(bytes)
     do pipe.Writer.Complete()
     pipe
+
+[<Test>]
+let ``consumes all bytes and copies the selected span to memory`` () =
+    task {
+        let pipe = createPipe [| 1uy; 2uy; 3uy; 4uy |]
+        let buffer = BufferSpan(pipe.Reader, 4UL)
+        let destination = [| 0uy; 0uy; 0uy; 0uy |]
+
+        do! (buffer :> IByteBuffer).Slice(1, 2UL).CopyToAsync(destination.AsMemory())
+
+        destination |> should equal [| 2uy; 3uy; 0uy; 0uy |]
+        buffer.Consumed().IsCompleted |> shouldEqual true
+        pipe.Reader.Complete()
+    }
 
 [<Test>]
 let ``consumes all bytes and when copying to writer`` () =

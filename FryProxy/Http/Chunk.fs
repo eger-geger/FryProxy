@@ -33,8 +33,8 @@ module Chunk =
 
             do!
                 match chunk.Body with
-                | Content bytes -> bytes.CopyToAsync
                 | Trailer fields -> WriterTask.ofEncoder <| Field.encodeListToPipe fields
+                | Content bytes -> bytes.CopyToAsync
 
             return Tokens.LineBreak
         }
