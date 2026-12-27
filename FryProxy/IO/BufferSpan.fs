@@ -24,35 +24,6 @@ type BufferSpan
         member this.Slice(start: int, length: uint64) =
             BufferSpan(reader, size, start, length, completion, started)
 
-        member this.WriteAsync(stream: Stream) =
-            if Interlocked.Exchange(started, true) then
-                ValueTask.FromException(InvalidOperationException "Buffer is already being consumed.")
-            else
-                let copyTask =
-                    task {
-                        let! prefix = reader.DiscardAsync(uint64 start) |> ReadError.task
-
-                        if prefix <> uint64 start then
-                            raise (EndOfStreamException $"Discarded {prefix} bytes of {start} before EOF.")
-
-                        let! copied = reader.CopyToAsync(length, stream)
-
-                        if copied <> length then
-                            raise (EndOfStreamException $"Copied {copied} bytes of {length} before EOF.")
-
-                        let suffixSize = size - copied - prefix
-                        let! suffix = reader.DiscardAsync suffixSize |> ReadError.task
-
-                        if suffix <> suffixSize then
-                            raise (EndOfStreamException $"Discarded {suffix} bytes of {suffixSize} before EOF.")
-
-                        completion.SetResult()
-                    }
-
-                copyTask.GetAwaiter().OnCompleted(fun () -> completion.TrySetFromTask(copyTask) |> ignore)
-
-                ValueTask(copyTask)
-
         member _.CopyToAsync(writer: PipeWriter) =
             if Interlocked.Exchange(started, true) then
                 ValueTask.FromException<_>(InvalidOperationException "Buffer is already being consumed.")

@@ -14,9 +14,6 @@ type IByteBuffer =
     /// Slice a buffer to copy only a part of it.
     abstract Slice: start: int * length: uint64 -> IByteBuffer
 
-    /// Asynchronously write bytes to a stream.
-    abstract WriteAsync: Stream -> ValueTask
-
     /// Asynchronously copy bytes to a pipe writer.
     abstract CopyToAsync: PipeWriter -> ValueTask<FlushResult>
 
@@ -71,7 +68,5 @@ type MemoryByteSeq(mem: byte ReadOnlyMemory) =
 
         member _.Slice(start, length) =
             MemoryByteSeq(mem.Slice(start, int length))
-
-        member _.WriteAsync(stream: Stream) = stream.WriteAsync(mem)
 
         member _.CopyToAsync(writer: PipeWriter) = writer.WriteAsync(mem)

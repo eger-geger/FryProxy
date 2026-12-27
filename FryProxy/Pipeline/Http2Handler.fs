@@ -218,7 +218,7 @@ let private executePipelineCore
                     | ClientSettings settings ->
                         let ackFrame = Frame.settings [] |> Frame.withFlags SettingsFlags.ACK
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame ackFrame, connectionCts.Token)
-                    | DiscardBody(data) -> do! data.WriteAsync(Stream.Null)
+                    | DiscardBody(data) -> do! data.CopyToAsync(Stream.Null)
 
 
                 do! responders |> Map.values |> Seq.map fstv |> Task.WhenAll
