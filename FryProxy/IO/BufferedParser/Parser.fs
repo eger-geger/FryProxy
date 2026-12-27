@@ -18,19 +18,23 @@ let inline unit a : _ Parser =
 let inline failed reason : Parser<'a> = fun _ -> ParseResult.error reason
 
 /// Execute parsers sequentially.
-let inline bind (binder: 'a -> 'b Parser) (parser: 'a Parser) struct (reader, state) =
+let inline bind
+    ([<InlineIfLambda>] binder: 'a -> 'b Parser)
+    ([<InlineIfLambda>] parser: 'a Parser)
+    struct (reader, state)
+    =
     parser (reader, state)
     |> ParseResult.bind (fun struct (s', a) -> binder a (reader, s'))
 
 /// Transform value inside parser.
-let inline map fn ([<InlineIfLambda>] parser: 'a Parser) : 'b Parser =
+let inline map ([<InlineIfLambda>] fn) ([<InlineIfLambda>] parser: 'a Parser) : 'b Parser =
     parser >> ParseResult.map (fun struct (s', a) -> (s', fn a))
 
 /// Ignore parsed value.
 let inline ignore p = map ignore p
 
 /// Unwrap parsed value option, failing parser when empty.
-let inline requireValue (parser: 'a voption Parser) : 'a Parser =
+let inline requireValue ([<InlineIfLambda>] parser: 'a voption Parser) : 'a Parser =
     parser
     >> ParseResult.bind (function
         | s, ValueSome a -> ParseResult.unit (s, a)

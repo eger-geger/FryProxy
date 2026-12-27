@@ -2,7 +2,8 @@
 
 /// Buffered parser expression builder.
 type BufferedParserBuilder() =
-    member inline _.Bind(parser, [<InlineIfLambda>] binder) = Parser.bind binder parser
+    member inline _.Bind([<InlineIfLambda>] parser: 'a Parser, [<InlineIfLambda>] binder) : 'b Parser =
+        Parser.bind binder parser
 
     member inline _.Return a = Parser.unit a
 
