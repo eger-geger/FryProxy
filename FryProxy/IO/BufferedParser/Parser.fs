@@ -24,11 +24,11 @@ let inline bind
     struct (reader, state)
     =
     parser (reader, state)
-    |> ParseResult.bind (fun struct (s', a) -> binder a (reader, s'))
+    |> ValueTask.bind (fun struct (s', a) -> binder a (reader, s'))
 
 /// Transform value inside parser.
 let inline map ([<InlineIfLambda>] fn) ([<InlineIfLambda>] parser: 'a Parser) : 'b Parser =
-    parser >> ParseResult.map (fun struct (s', a) -> (s', fn a))
+    parser >> ValueTask.map (fun struct (s', a) -> (s', fn a))
 
 /// Ignore parsed value.
 let inline ignore p = map ignore p
@@ -36,7 +36,7 @@ let inline ignore p = map ignore p
 /// Unwrap parsed value option, failing parser when empty.
 let inline requireValue ([<InlineIfLambda>] parser: 'a voption Parser) : 'a Parser =
     parser
-    >> ParseResult.bind (function
+    >> ValueTask.bind (function
         | s, ValueSome a -> ParseResult.unit (s, a)
         | _, ValueNone -> ParseResult.error $"failed {typeof<'a voption>} -> {typeof<'a>}")
 
@@ -48,11 +48,11 @@ let inline must msg cond parser : Parser<_> =
         else
             ParseResult.error $"{a} is not {msg}"
 
-    parser >> ParseResult.bind validate
+    parser >> ValueTask.bind validate
 
 let inline reset ([<InlineIfLambda>] parser: 'a Parser) struct (reader, state) : 'a ParseResult =
     parser (reader, state)
-    |> ParseResult.bind (function
+    |> ValueTask.bind (function
         | Running _, a -> ParseResult.unit (Running 0u, a)
         | Yielded _, _ as result -> ParseResult.unit result)
 
@@ -60,7 +60,7 @@ let inline reset ([<InlineIfLambda>] parser: 'a Parser) struct (reader, state) :
 /// Discard bytes consumed by parser when it succeeds.
 let inline commit (parser: _ Parser) struct (reader, state) : _ ParseResult =
     parser (struct (reader, state))
-    |> ParseResult.bind (function
+    |> ValueTask.bind (function
         | Running 0u, _ as result -> ParseResult.unit result
         | Yielded _, _ as result -> ParseResult.unit result
         | Running offset, a ->
@@ -75,7 +75,7 @@ let inline commit (parser: _ Parser) struct (reader, state) : _ ParseResult =
 
 /// Commit and execute parser, returning parsed value.
 let inline run reader (parser: _ Parser) =
-    struct (reader, Running 0u) |> commit parser |> ParseResult.map sndv
+    struct (reader, Running 0u) |> commit parser |> ValueTask.map sndv
 
 /// Parse stream using temporary memory buffer.
 let inline runS (parser: 'a Parser) stream =
@@ -86,7 +86,7 @@ let inline runS (parser: 'a Parser) stream =
 
 /// Commit sub-parser repeatedly as long as it succeeds and return results as list.
 let inline eager (parser: 'a Parser) struct (reader, state) =
-    ParseResult.liftTask
+    ValueTask.ofTask
     <| task {
         let mutable more = true
         let mutable state' = state
@@ -171,7 +171,7 @@ let decodeExactly (n: uint32) fn : 'a Parser =
 let peekExactly (n: uint32) fn : 'a Parser =
     fun struct (reader, offset) ->
         decodeExactly n fn (reader, offset)
-        |> ParseResult.map (fun struct (_, value) -> offset, value)
+        |> ValueTask.map (fun struct (_, value) -> offset, value)
 
 /// Decodes the input through and including the first occurrence of <paramref name="delimiter"/>.
 /// The callback receives a sequence backed by the reader's buffer, which is valid only for the duration
@@ -182,7 +182,7 @@ let decodeThrough (delimiter: byte) (fn: byte ReadOnlySequence -> 'a) : 'a Parse
         $"Decoding {typeof<'a>} has {reason} after reading {buffer.Length} bytes"
 
     unyielding (fun struct (reader, offset) ->
-        ParseResult.liftTask
+        ValueTask.ofTask
         <| task {
             let offset64 = int64 offset
             let maxOffset64 = int64 UInt32.MaxValue
@@ -281,7 +281,7 @@ let discard (n: uint64) =
         unyielding
         <| function
             | reader, 0u ->
-                ParseResult.liftTask
+                ValueTask.ofTask
                 <| task {
                     let! discarded = (reader.DiscardAsync n) |> ReadError.task
 

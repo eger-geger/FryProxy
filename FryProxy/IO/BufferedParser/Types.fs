@@ -28,16 +28,5 @@ module ParseResult =
 
     let inline unit a : 'a ParseResult = ValueTask.FromResult a
 
-    let inline liftTask (task: 'a Task) = ValueTask<'a>(task)
-
     let inline error msg : 'a ParseResult =
         ValueTask.FromException<_>(ParseError msg)
-
-    let inline bind (binder: 'a -> 'b ValueTask) (valueTask: 'a ValueTask) =
-        liftTask
-        <| task {
-            let! res = valueTask
-            return! binder res
-        }
-
-    let inline map fn = fn >> ValueTask.FromResult |> bind
