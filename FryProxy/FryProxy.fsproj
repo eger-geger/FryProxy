@@ -48,7 +48,6 @@
         <Compile Include="Extension\PipeReader.fs" />
         <Compile Include="Lib\RangeList.fs"/>
         <Compile Include="Lib\DisposableStack.fs" />
-        <Compile Include="Lib\PooledList.fs" />
         <Compile Include="IO\IByteBuffer.fs"/>
         <Compile Include="IO\IConsumable.fs"/>
         <Compile Include="IO\Connection.fs" />
@@ -68,8 +67,6 @@
         <Compile Include="Http\StatusLine.fs"/>
         <Compile Include="Http\RequestTarget.fs" />
         <Compile Include="Http\RequestLine.fs"/>
-        <Compile Include="Http\TypedField.fs" />
-        <Compile Include="Http\FieldList.fs" />
         <Compile Include="Http\Field.fs"/>
         <Compile Include="Http\Fields\Comment.fs"/>
         <Compile Include="Http\Fields\FieldModel.fs"/>

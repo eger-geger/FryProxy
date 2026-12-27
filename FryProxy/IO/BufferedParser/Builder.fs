@@ -11,21 +11,6 @@ type BufferedParserBuilder() =
 
     member inline _.Zero() = Parser.unit ()
 
-    member inline _.Delay([<InlineIfLambda>] generator: unit -> 'a Parser) = generator ()
-
-    member inline _.While([<InlineIfLambda>] guard: unit -> bool, [<InlineIfLambda>] body: unit Parser) : unit Parser =
-        fun struct (reader, state) ->
-            ValueTask.ofTask
-            <| task {
-                let mutable state' = state
-
-                while guard () do
-                    let! next, _ = body (reader, state')
-                    state' <- next
-
-                return struct (state', ())
-            }
-
 
 [<AutoOpen>]
 module Global =

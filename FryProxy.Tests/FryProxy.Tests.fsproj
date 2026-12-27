@@ -35,7 +35,6 @@
         <Compile Include="Extension\PipeReaderTests.fs" />
         <Compile Include="Lib\RangeListTests.fs" />
         <Compile Include="Lib\DisposableStackTests.fs" />
-        <Compile Include="Lib\PooledListTests.fs" />
         <Compile Include="IO\Echo.fs" />
         <Compile Include="IO\ByteBufferTests.fs" />
         <Compile Include="IO\BufferSpanTests.fs" />
@@ -55,15 +54,12 @@
         <Compile Include="Http\ChunkTests.fs" />
         <Compile Include="Http\FieldTests.fs" />
         <Compile Include="Http\ParseHeaderTests.fs" />
-        <Compile Include="Http\ParseFieldTests.fs" />
         <Compile Include="Http\ResolveTargetTests.fs" />
         <Compile Include="Http\ParsersTests.fs" />
         <Compile Include="Http\MessageBodyTests.fs" />
         <Compile Include="Http\MessageTests.fs" />
         <Compile Include="Http\RequestTests.fs" />
         <Compile Include="Http\ResponsesTests.fs" />
-        <Compile Include="Http\TypedFieldTests.fs" />
-        <Compile Include="Http\FieldListTests.fs" />
         <Compile Include="Http\Fields\FieldModelTests.fs" />
         <Compile Include="Http\Fields\ConnectionTests.fs" />
         <Compile Include="Http2\Hpack\Hex.fs" />
