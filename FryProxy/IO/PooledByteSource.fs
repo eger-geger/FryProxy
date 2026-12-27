@@ -8,9 +8,9 @@ open System.Threading.Tasks
 open FryProxy.Extension
 open FryProxy.Lib
 
-/// A single-consumer byte buffer backed by pooled memory.
-/// Copying this buffer or one of its slices disposes the pooled memory and signals completion.
-type PooledBuffer
+/// A single-consumer byte source backed by pooled memory.
+/// Copying this source or one of its slices disposes the pooled memory and signals completion.
+type PooledByteSource
     (
         ownedMemory: byte IMemoryOwner,
         size: int,
@@ -20,7 +20,7 @@ type PooledBuffer
         started: bool ref
     ) =
 
-    static member FromBuffer(source: IByteBuffer, notifyCompletion) =
+    static member FromBuffer(source: IByteSource, notifyCompletion) =
         if source.Size > uint64 Int32.MaxValue then
             ValueTask.FromException<_>(ArgumentOutOfRangeException("size"))
         else
@@ -29,17 +29,17 @@ type PooledBuffer
                 let owner = MemoryPool.Shared.Rent(int source.Size)
 
                 try
-                    do! source.CopyToAsync(owner.Memory)
+                    do! source.CopyToMemoryAsync(owner.Memory)
                 with err ->
                     do owner.Dispose()
                     do err.Rethrow()
 
-                return PooledBuffer(owner, int source.Size, 0, int source.Size, notifyCompletion, ref false)
+                return PooledByteSource(owner, int source.Size, 0, int source.Size, notifyCompletion, ref false)
             }
 
-    interface IByteBuffer with
+    interface IByteSource with
 
-        member this.CopyToAsync(destination: byte Memory) : ValueTask =
+        member this.CopyToMemoryAsync(destination: byte Memory) : ValueTask =
             if destination.Length < sliceLength then
                 ValueTask.FromException(ArgumentException("Insufficient destination size", nameof destination))
             elif Interlocked.Exchange(started, true) then
@@ -56,7 +56,7 @@ type PooledBuffer
                     ValueTask.FromException(err)
 
 
-        member _.CopyToAsync(writer: PipeWriter) =
+        member _.CopyToPipeAsync(writer: PipeWriter) =
             if Interlocked.Exchange(started, true) then
                 ValueTask.FromException<_>(InvalidOperationException "Buffer is already being consumed.")
             else
@@ -84,4 +84,4 @@ type PooledBuffer
                 else
                     int length
 
-            PooledBuffer(ownedMemory, size, sliceStart + checkedStart, checkedLength, notifyCompletion, started)
+            PooledByteSource(ownedMemory, size, sliceStart + checkedStart, checkedLength, notifyCompletion, started)

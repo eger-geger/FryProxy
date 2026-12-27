@@ -177,7 +177,7 @@ let private executePipelineCore
                     | MessageBody(h2s, content) ->
                         let chunks = Map.find h2s.Id requestBodyFrames
                         
-                        let! pooled = PooledBuffer.FromBuffer(content, ignore)
+                        let! pooled = PooledByteSource.FromBuffer(content, ignore)
                         do! chunks.Writer.WriteAsync(Chunk.ofBuffer pooled, connectionCts.Token)
 
                         if h2s.State = HalfClosedRemote || h2s.State = Closed then
@@ -214,7 +214,7 @@ let private executePipelineCore
                     | ClientSettings settings ->
                         let ackFrame = Frame.settings [] |> Frame.withFlags SettingsFlags.ACK
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame ackFrame, connectionCts.Token)
-                    | DiscardBody(data) -> do! data.CopyToAsync(Stream.Null)
+                    | DiscardBody(data) -> do! data.CopyToStreamAsync(Stream.Null)
 
 
                 do! responders |> Map.values |> Seq.map fstv |> Task.WhenAll

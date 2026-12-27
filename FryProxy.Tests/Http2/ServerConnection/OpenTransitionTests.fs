@@ -91,7 +91,7 @@ let transitionTestCases =
 
       tc "data frame"
       <| Frame.binaryData 1u binaryData
-      <| Transition.content (MemoryByteSeq binaryData) (H2Stream.Open 1u) openCnx
+      <| Transition.content (MemoryByteSource binaryData) (H2Stream.Open 1u) openCnx
 
       tc "unexpected continuation frame"
       <| Frame.continuation 1u ReadOnlyMemory.Empty

@@ -87,7 +87,7 @@ let frameEncodeCases =
            Body =
              Data
                  { PadLength = 0uy
-                   Data = MemoryByteSeq(ReadOnlyMemory([| 0x48uy; 0x65uy; 0x6Cuy; 0x6Cuy; 0x6Fuy |])) } }
+                   Data = MemoryByteSource(ReadOnlyMemory([| 0x48uy; 0x65uy; 0x6Cuy; 0x6Cuy; 0x6Fuy |])) } }
 
       tc "DATA PADDED streamId=9 payload=Hi pad=3"
       <| [ 0x00uy; 0x00uy; 0x06uy; 0x00uy; 0x08uy; 0x00uy; 0x00uy; 0x00uy; 0x09uy ]
@@ -97,7 +97,7 @@ let frameEncodeCases =
                Flags = uint8 DataFlags.PADDED
                Type = FrameType.DATA
                StreamId = 9u }
-           Body = Data { PadLength = 3uy; Data = MemoryByteSeq(ReadOnlyMemory([| 0x48uy; 0x69uy |])) } }
+           Body = Data { PadLength = 3uy; Data = MemoryByteSource(ReadOnlyMemory([| 0x48uy; 0x69uy |])) } }
 
       tc "PRIORITY streamId=2 exclusive dependency=5 weight=31"
       <| [ 0x00uy; 0x00uy; 0x05uy; 0x02uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x02uy ]
@@ -180,7 +180,7 @@ let frameEncodeCases =
              GoAway
                  { Last = 5u
                    ErrorCode = ErrorCode.PROTOCOL_ERROR
-                   DebugData = MemoryByteSeq(ReadOnlyMemory([| 0xDEuy; 0xADuy |])) } }
+                   DebugData = MemoryByteSource(ReadOnlyMemory([| 0xDEuy; 0xADuy |])) } }
 
       tc "WINDOW_UPDATE streamId=0 increment=0"
       <| [ 0x00uy; 0x00uy; 0x04uy; 0x08uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
@@ -230,7 +230,7 @@ let frameEncodeCases =
       <| [ 0x00uy; 0x00uy; 0x08uy; 0x07uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
          @ [ 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
       <| { Header = { Length = 8u; Flags = 0uy; Type = FrameType.GOAWAY; StreamId = 0u }
-           Body = GoAway { Last = 0u; ErrorCode = ErrorCode.NO_ERROR; DebugData = MemoryByteSeq.Empty } }
+           Body = GoAway { Last = 0u; ErrorCode = ErrorCode.NO_ERROR; DebugData = MemoryByteSource.Empty } }
 
       tc "GOAWAY last=100 error=INTERNAL_ERROR"
       <| [ 0x00uy; 0x00uy; 0x08uy; 0x07uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
@@ -240,7 +240,7 @@ let frameEncodeCases =
              GoAway
                  { Last = 100u
                    ErrorCode = ErrorCode.INTERNAL_ERROR
-                   DebugData = MemoryByteSeq.Empty } }
+                   DebugData = MemoryByteSource.Empty } }
 
       tc "GOAWAY last=1048575 error=FLOW_CONTROL_ERROR"
       <| [ 0x00uy; 0x00uy; 0x08uy; 0x07uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
@@ -250,7 +250,7 @@ let frameEncodeCases =
              GoAway
                  { Last = 1048575u
                    ErrorCode = ErrorCode.FLOW_CONTROL_ERROR
-                   DebugData = MemoryByteSeq.Empty } }
+                   DebugData = MemoryByteSource.Empty } }
 
       tc "GOAWAY last=2147483647 error=REFUSED_STREAM"
       <| [ 0x00uy; 0x00uy; 0x08uy; 0x07uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy ]
@@ -260,7 +260,7 @@ let frameEncodeCases =
              GoAway
                  { Last = 2147483647u
                    ErrorCode = ErrorCode.REFUSED_STREAM
-                   DebugData = MemoryByteSeq.Empty } } ]
+                   DebugData = MemoryByteSource.Empty } } ]
 
 [<TestCaseSource(nameof frameEncodeCases)>]
 let testEncodeFrame (frame: Frame) (expectedBytes: byte[]) =
@@ -303,7 +303,7 @@ let testFrameSettings (settings: Setting list) (expected: Frame) =
 
 let frameGoAwayCases =
     let emptyBody last errorCode =
-        GoAway { Last = last; ErrorCode = errorCode; DebugData = MemoryByteSeq.Empty }
+        GoAway { Last = last; ErrorCode = errorCode; DebugData = MemoryByteSource.Empty }
 
     let tc name (last: uint32) (errorCode: ErrorCode) (expected: Frame) =
         TestCaseData(last, errorCode, expected).SetName(name)

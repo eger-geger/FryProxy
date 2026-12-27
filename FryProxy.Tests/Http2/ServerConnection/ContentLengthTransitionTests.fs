@@ -67,7 +67,7 @@ let ``accepts content-length matched by one final DATA frame`` () =
     actual2 |> should equal
     <| MessageBody(
         { H2Stream.Open 1u with State = HalfClosedRemote; DataBudget = ValueSome 0UL },
-        MemoryByteSeq(ReadOnlyMemory(Array.create 8 0uy)) :> IByteBuffer
+        MemoryByteSource(ReadOnlyMemory(Array.create 8 0uy)) :> IByteSource
     )
 
 [<Test>]
@@ -86,7 +86,7 @@ let ``accepts content-length matched across multiple DATA frames`` () =
     actual2 |> should equal
     <| MessageBody(
         { H2Stream.Open 1u with DataBudget = ValueSome 4UL },
-        MemoryByteSeq(ReadOnlyMemory(Array.create 4 0uy)) :> IByteBuffer
+        MemoryByteSource(ReadOnlyMemory(Array.create 4 0uy)) :> IByteSource
     )
 
     let actual3 = ServerConnection.transition conn2 (dataFrame 4 true) |> sndv
@@ -94,7 +94,7 @@ let ``accepts content-length matched across multiple DATA frames`` () =
     actual3 |> should equal
     <| MessageBody(
         { H2Stream.Open 1u with State = HalfClosedRemote; DataBudget = ValueSome 0UL },
-        MemoryByteSeq(ReadOnlyMemory(Array.create 4 0uy)) :> IByteBuffer
+        MemoryByteSource(ReadOnlyMemory(Array.create 4 0uy)) :> IByteSource
     )
 
 [<Test>]
@@ -141,7 +141,7 @@ let ``accepts empty final DATA frame for zero content-length`` () =
     actual2 |> should equal
     <| MessageBody(
         { H2Stream.Open 1u with State = HalfClosedRemote; DataBudget = ValueSome 0UL },
-        MemoryByteSeq(ReadOnlyMemory(Array.empty<byte>)) :> IByteBuffer
+        MemoryByteSource(ReadOnlyMemory(Array.empty<byte>)) :> IByteSource
     )
 
 [<Test>]
@@ -164,7 +164,7 @@ let ``accepts matching body when local side is half-closed`` () =
     actual2 |> should equal
     <| MessageBody(
         { H2Stream.Open 1u with State = Closed; DataBudget = ValueSome 0UL },
-        MemoryByteSeq(ReadOnlyMemory(Array.create 8 0uy)) :> IByteBuffer
+        MemoryByteSource(ReadOnlyMemory(Array.create 8 0uy)) :> IByteSource
     )
 
 [<Test>]
@@ -201,7 +201,7 @@ let ``rejects DATA after remote side has ended stream`` () =
     actual2 |> should equal
     <| MessageBody(
         { H2Stream.Open 1u with State = HalfClosedRemote; DataBudget = ValueSome 0UL },
-        MemoryByteSeq(ReadOnlyMemory(Array.create 8 0uy)) :> IByteBuffer
+        MemoryByteSource(ReadOnlyMemory(Array.create 8 0uy)) :> IByteSource
     )
 
     let actual3 = ServerConnection.transition conn2 (dataFrame 0 true) |> sndv

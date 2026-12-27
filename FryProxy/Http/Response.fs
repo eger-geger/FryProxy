@@ -63,7 +63,7 @@ module Response =
               Fields =
                 [ FieldOf(ContentType.TextPlain Encoding.UTF8)
                   FieldOf { ContentLength = uint64 bytes.LongLength } ] }
-          Body = Sized(MemoryByteSeq bytes) }
+          Body = Sized(MemoryByteSource bytes) }
 
     let trace (req: RequestMessage) =
         let body = Request.serializeHeader req.RequestHead
@@ -76,4 +76,4 @@ module Response =
               Fields =
                 [ FieldOf ContentType.MessageHttp
                   FieldOf { ContentLength = uint64 body.Length } ] }
-          Body = Sized(MemoryByteSeq(body)) }
+          Body = Sized(MemoryByteSource(body)) }

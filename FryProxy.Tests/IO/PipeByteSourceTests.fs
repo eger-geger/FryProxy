@@ -1,4 +1,4 @@
-module FryProxy.Tests.IO.BufferSpanTests
+module FryProxy.Tests.IO.PipeByteSourceTests
 
 open System
 open System.Buffers
@@ -19,10 +19,10 @@ let createPipe (bytes: byte array) =
 let ``consumes all bytes and copies the selected span to memory`` () =
     task {
         let pipe = createPipe [| 1uy; 2uy; 3uy; 4uy |]
-        let buffer = BufferSpan(pipe.Reader, 4UL)
+        let buffer = PipeByteSource(pipe.Reader, 4UL)
         let destination = [| 0uy; 0uy; 0uy; 0uy |]
 
-        do! (buffer :> IByteBuffer).Slice(1, 2UL).CopyToAsync(destination.AsMemory())
+        do! (buffer :> IByteSource).Slice(1, 2UL).CopyToMemoryAsync(destination.AsMemory())
 
         destination |> should equal [| 2uy; 3uy; 0uy; 0uy |]
         buffer.Consumed().IsCompleted |> shouldEqual true
@@ -34,11 +34,11 @@ let ``consumes all bytes and when copying to writer`` () =
     task {
         use output = new MemoryStream()
         let pipe = createPipe [| 1uy; 2uy; 3uy; 4uy |]
-        let buffer = BufferSpan(pipe.Reader, 4UL)
+        let buffer = PipeByteSource(pipe.Reader, 4UL)
 
         let writer = PipeWriter.Create(output, StreamPipeWriterOptions(leaveOpen = true))
 
-        let! flushResult = (buffer :> IByteBuffer).Slice(1, 2UL).CopyToAsync writer
+        let! flushResult = (buffer :> IByteSource).Slice(1, 2UL).CopyToPipeAsync writer
 
         flushResult |> shouldEqual (FlushResult())
         output.ToArray() |> should equal [| 2uy; 3uy |]
@@ -50,7 +50,7 @@ let ``empty reader buffer flushes pending bytes`` () =
     task {
         let pipe = createPipe [||]
         use output = new MemoryStream()
-        let buffer = BufferSpan(pipe.Reader, 0UL)
+        let buffer = PipeByteSource(pipe.Reader, 0UL)
 
         let writer = PipeWriter.Create(output, StreamPipeWriterOptions(leaveOpen = true))
 
@@ -58,7 +58,7 @@ let ``empty reader buffer flushes pending bytes`` () =
         pending.Span[0] <- 0x20uy
         writer.Advance(1)
 
-        let! flushResult = (buffer :> IByteBuffer).CopyToAsync writer
+        let! flushResult = (buffer :> IByteSource).CopyToPipeAsync writer
 
         flushResult |> shouldEqual (FlushResult())
         output.ToArray() |> should equal [| 0x20uy |]

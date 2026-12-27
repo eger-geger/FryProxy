@@ -29,10 +29,10 @@ let ``ignores unsupported frames`` () =
               Type = LanguagePrimitives.EnumOfValue<byte, FrameType> 0xFFuy
               Flags = 0uy
               StreamId = 0u }
-          Body = Extension { ExtensionData = MemoryByteSeq.Empty } }
+          Body = Extension { ExtensionData = MemoryByteSource.Empty } }
 
     transition state extFrame |> should equal
-    <| Transition.discard MemoryByteSeq.Empty state
+    <| Transition.discard MemoryByteSource.Empty state
 
     transition state (Frame.ping data) |> should equal <| Transition.ping data state
 
@@ -52,4 +52,4 @@ let ``closes local and remote streams`` () =
 
     transition state0 (Frame.emptyData 1u |> Frame.withFlags DataFlags.END_STREAM)
     |> should equal
-    <| Transition.content MemoryByteSeq.Empty (H2Stream.Closed 1u) state1
+    <| Transition.content MemoryByteSource.Empty (H2Stream.Closed 1u) state1

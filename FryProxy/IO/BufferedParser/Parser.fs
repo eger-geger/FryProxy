@@ -111,10 +111,10 @@ let inline unyielding (parser: 'a StrictParser) struct (reader, state) =
     | Yielded pending -> ParseResult.error $"{pending} has not been consumed yet"
 
 /// Lazy parser evaluating to a raw buffer content.
-let inline bytes n : IByteBuffer Parser =
+let inline bytes n : IByteSource Parser =
     unyielding
     <| fun struct (reader, _) ->
-        let span = BufferSpan(reader, uint64 n)
+        let span = PipeByteSource(reader, uint64 n)
         ParseResult.unit (Yielded span, span)
 
 /// Lazy parser evaluating to another parser to produce a sequence.

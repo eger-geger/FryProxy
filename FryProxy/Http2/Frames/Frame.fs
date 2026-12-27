@@ -22,7 +22,7 @@ type Frame = { Header: FrameHeader; Body: FrameBody }
 
 module Frame =
 
-    let data streamId (buf: IByteBuffer) =
+    let data streamId (buf: IByteSource) =
         { Header =
             { Flags = 0uy
               Type = FrameType.DATA
@@ -30,10 +30,10 @@ module Frame =
               Length = uint32 buf.Size }
           Body = Data { PadLength = 0uy; Data = buf } }
 
-    let emptyData streamId = data streamId MemoryByteSeq.Empty
+    let emptyData streamId = data streamId MemoryByteSource.Empty
 
     let binaryData streamId (buf: byte ReadOnlyMemory) =
-        data streamId (MemoryByteSeq(buf) :> IByteBuffer)
+        data streamId (MemoryByteSource(buf) :> IByteSource)
 
     let headers streamId (fieldFragment: byte ReadOnlyMemory) =
         { Header =
@@ -82,7 +82,7 @@ module Frame =
 
     let goAway id err =
         { Header = { Length = 8u; Flags = 0uy; Type = FrameType.GOAWAY; StreamId = 0u }
-          Body = GoAway { Last = id; ErrorCode = err; DebugData = MemoryByteSeq.Empty } }
+          Body = GoAway { Last = id; ErrorCode = err; DebugData = MemoryByteSource.Empty } }
 
     let windowUpdate id increment =
         { Header = { Length = 4u; Flags = 0uy; Type = FrameType.WINDOW_UPDATE; StreamId = id }

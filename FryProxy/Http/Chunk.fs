@@ -7,7 +7,7 @@ open FryProxy.IO
 
 [<Struct>]
 type ChunkBody =
-    | Content of Bytes: IByteBuffer
+    | Content of Bytes: IByteSource
     | Trailer of Fields: Field list
 
 [<Struct>]
@@ -15,8 +15,8 @@ type Chunk = { ChunkHeader: ChunkHeader; Body: ChunkBody }
 
 module Chunk =
 
-    /// Create a chunk from a byte buffer, using the buffer's size as the chunk size.
-    let ofBuffer (buf: IByteBuffer) =
+    /// Create a chunk from a byte source, using the source's size as the chunk size.
+    let ofBuffer (buf: IByteSource) =
         { ChunkHeader = { Size = buf.Size; Extensions = [] }; Body = Content buf }
 
     /// Create a chunk with a trailing header.
@@ -34,7 +34,7 @@ module Chunk =
             do!
                 match chunk.Body with
                 | Trailer fields -> WriterTask.ofEncoder <| Field.encodeListToPipe fields
-                | Content bytes -> bytes.CopyToAsync
+                | Content bytes -> bytes.CopyToPipeAsync
 
             return Tokens.LineBreak
         }

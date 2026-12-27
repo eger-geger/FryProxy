@@ -12,7 +12,7 @@ open FryProxy.Http.Fields
 [<Struct>]
 type MessageBody =
     | Empty
-    | Sized of Content: IByteBuffer
+    | Sized of Content: IByteSource
     | Chunked of Chunks: Chunk IAsyncEnumerable
 
 [<RequireQualifiedAccess>]
@@ -31,7 +31,7 @@ module MessageBody =
 
                 while! itr.MoveNextAsync() do
                     match itr.Current.Body with
-                    | Content buff -> do! buff.CopyToAsync(msm)
+                    | Content buff -> do! buff.CopyToStreamAsync(msm)
                     | Trailer _ -> ()
 
                 return ReadOnlyMemory(msm.ToArray())
@@ -78,7 +78,7 @@ module Message =
     let encodeBodyToPipeAsync (body: MessageBody) (pw: PipeWriter) : FlushResult ValueTask =
         match body with
         | Empty -> ValueTask.FromResult <| FlushResult()
-        | Sized content -> content.CopyToAsync pw
+        | Sized content -> content.CopyToPipeAsync pw
         | Chunked(chunks) -> Chunk.encodeSequenceToPipeAsync chunks pw
 
     /// Matches upfront known content of non-zero size

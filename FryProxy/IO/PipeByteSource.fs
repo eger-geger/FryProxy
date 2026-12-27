@@ -9,23 +9,23 @@ open System.Threading.Tasks
 open FryProxy
 open FryProxy.Extension
 
-/// Continuous bytes sequence of fixed length backed by buffer.
-type BufferSpan
+/// A fixed-length byte source backed by a pipe reader.
+type PipeByteSource
     (reader: PipeReader, size: uint64, start: int, length: uint64, completion: TaskCompletionSource, started: bool ref)
     =
 
-    new(reader: PipeReader, size: uint64) = BufferSpan(reader, size, 0, size, TaskCompletionSource(), ref false)
+    new(reader: PipeReader, size: uint64) = PipeByteSource(reader, size, 0, size, TaskCompletionSource(), ref false)
 
     /// Indicates task completing upon consumption.
     member _.Consumed() = completion.Task
 
-    interface IByteBuffer with
+    interface IByteSource with
         member _.Size = length
 
         member _.Slice(start: int, length: uint64) =
-            BufferSpan(reader, size, start, length, completion, started)
+            PipeByteSource(reader, size, start, length, completion, started)
 
-        member _.CopyToAsync(destination: byte Memory) : ValueTask =
+        member _.CopyToMemoryAsync(destination: byte Memory) : ValueTask =
             if uint64 destination.Length < length then
                 ValueTask.FromException(ArgumentException("Insufficient destination size", nameof destination))
             elif Interlocked.Exchange(started, true) then
@@ -82,7 +82,7 @@ type BufferSpan
 
                 ValueTask(copyTask)
 
-        member _.CopyToAsync(writer: PipeWriter) =
+        member _.CopyToPipeAsync(writer: PipeWriter) =
             if Interlocked.Exchange(started, true) then
                 ValueTask.FromException<_>(InvalidOperationException "Buffer is already being consumed.")
             else

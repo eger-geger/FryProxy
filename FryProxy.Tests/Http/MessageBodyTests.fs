@@ -7,7 +7,7 @@ open FsUnit
 open NUnit.Framework
 
 let private buffer (bytes: byte[]) =
-    MemoryByteSeq(bytes.AsMemory()) :> IByteBuffer
+    MemoryByteSource(bytes.AsMemory()) :> IByteSource
 
 [<Test>]
 let ``sized body materializes exact bytes`` () =
@@ -24,7 +24,7 @@ let ``chunked body materializes content in order`` () =
         let body =
             MessageBody.chunkedFromSeq
                 [ Chunk.ofBuffer (buffer [| 1uy; 2uy |])
-                  Chunk.ofBuffer (MemoryByteSeq.Empty :> IByteBuffer)
+                  Chunk.ofBuffer (MemoryByteSource.Empty :> IByteSource)
                   Chunk.ofBuffer (buffer [| 3uy; 4uy |])
                   Chunk.empty ]
 

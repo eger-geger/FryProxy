@@ -13,7 +13,7 @@ open NUnit.Framework
 let private ascii (value: string) = Encoding.ASCII.GetBytes value
 let private latin1 (value: string) = Encoding.Latin1.GetBytes value
 
-let private buffer (bytes: byte[]) = MemoryByteSeq(bytes.AsMemory())
+let private buffer (bytes: byte[]) = MemoryByteSource(bytes.AsMemory())
 
 let private encodeToPipeCases =
     let tc name (chunk: Chunk) (expected: byte[]) =

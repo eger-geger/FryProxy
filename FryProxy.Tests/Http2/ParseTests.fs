@@ -398,7 +398,7 @@ let testParseGoAwayFrame (bytes: byte[]) header last errorCode (expectedDebug: b
             h |> should equal header
             ga.Last |> should equal last
             ga.ErrorCode |> should equal errorCode
-            let! _ = ga.DebugData.CopyToAsync outputWriter
+            let! _ = ga.DebugData.CopyToPipeAsync outputWriter
             outputWriter.Complete()
             outputBuffer.ToArray() |> should equal expectedDebug
         | _ -> failwith "Expected GOAWAY frame"

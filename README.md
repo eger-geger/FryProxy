@@ -136,7 +136,7 @@ type ResponseHead =
 [<Struct>]
 type MessageBody =
     | Empty
-    | Sized of Content: IByteBuffer
+    | Sized of Content: IByteSource
     | Chunked of Chunks: Chunk IAsyncEnumerable
 
 [<Struct>]
@@ -158,8 +158,8 @@ parsing buffered data from a `PipeReader`. Notable types include:
 
 - `FryProxy.IO.IConnection` – exposes a persistent `PipeReader` and its underlying duplex `Stream`;
 - `FryProxy.IO.StreamPipe` – adapts a `Stream` to `IConnection`, with borrowed and transferred ownership options;
-- `FryProxy.IO.IByteBuffer` – lazy loaded (copied) sequence of bytes of a known lenght; useful for representing HTTP
-message body without eagerly reading it into memory;
+- `FryProxy.IO.IByteSource` – single-consumer source of a known-length byte range; slices may share consumption, and the
+  source is useful for representing an HTTP message body without eagerly reading it into memory;
 - `FryProxy.IO.ConnectionPool` – pool of outgoing network connections;
 - `FryProxy.IO.BufferedParser` – parser and combinators incrementally consuming bytes from a `PipeReader` and transforming
 them into something else (like HTTP message below);

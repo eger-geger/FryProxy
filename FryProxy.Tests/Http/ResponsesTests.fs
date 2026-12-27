@@ -16,7 +16,7 @@ open NUnit.Framework
 
 let private ascii (value: string) = Encoding.ASCII.GetBytes value
 
-let private buffer (bytes: byte[]) = MemoryByteSeq(bytes.AsMemory())
+let private buffer (bytes: byte[]) = MemoryByteSource(bytes.AsMemory())
 
 let private responseHeader fields : ResponseMessageHead =
     { StatusLine = StatusLine.create HTTP11 200us "OK"; Fields = fields }
@@ -58,7 +58,7 @@ let traceTest () =
               Fields =
                 [ FieldOf ContentType.MessageHttp
                   FieldOf { ContentLength = uint64 responseBody.Length } ] }
-          Body = MessageBody.Sized(MemoryByteSeq(responseBody)) }
+          Body = MessageBody.Sized(MemoryByteSource(responseBody)) }
 
     Response.trace req |> should equal resp
 

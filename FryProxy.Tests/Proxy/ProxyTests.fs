@@ -274,7 +274,7 @@ let invalidRequests () : RequestMessage seq =
                 Body =
                     MessageBody.chunkedFromSeq
                         [ { ChunkHeader = { Size = 2UL; Extensions = [] }
-                            Body = Content(MemoryByteSeq("hello world"B)) }
+                            Body = Content(MemoryByteSource("hello world"B)) }
                           { ChunkHeader = { Size = 0UL; Extensions = [] }; Body = Trailer [] } ] }
     }
 

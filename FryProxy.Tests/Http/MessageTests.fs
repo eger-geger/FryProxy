@@ -10,7 +10,7 @@ open NUnit.Framework
 
 let private ascii (value: string) = Encoding.ASCII.GetBytes value
 
-let private buffer (bytes: byte[]) = MemoryByteSeq(bytes.AsMemory())
+let private buffer (bytes: byte[]) = MemoryByteSource(bytes.AsMemory())
 
 let private capture (encode: WriterTask) =
     task {

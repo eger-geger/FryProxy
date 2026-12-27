@@ -13,7 +13,7 @@ open FsUnit
 open NUnit.Framework
 
 let reqBody =
-    MemoryByteSeq(Encoding.ASCII.GetBytes "How far can we you push humankind?")
+    MemoryByteSource(Encoding.ASCII.GetBytes "How far can we you push humankind?")
 
 let traceRequest: RequestMessage =
     { RequestHead =

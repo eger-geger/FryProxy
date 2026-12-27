@@ -16,7 +16,7 @@ module FrameSize =
     [<Literal>]
     let Min = 0x4000u
 
-type Octets = IByteBuffer
+type Octets = IByteSource
 
 /// 31-bit integer identifying a stream.
 /// Streams initiated by a client MUST use odd-numbered stream identifiers;
