@@ -51,7 +51,7 @@ module ChunkHeader =
             result <- reader.UnreadSequence
             reader.Advance(reader.Remaining)
         else
-            result <- Tokens.trimSuffixWhile (fun b -> b = ' 'B || b = '\t'B) result
+            result <- Tokens.trimTrailingSpace result
             do ignore <| reader.AdvancePastAny(Tokens.SpaceBytes.Span)
 
         found

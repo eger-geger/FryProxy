@@ -64,7 +64,7 @@ let inline tryParseHexDigit (value: byte) : byte voption =
         ValueNone
 
 /// Returns whether every byte in the sequence satisfies the predicate.
-let inline matchAll (predicate: byte -> bool) (seq: byte ReadOnlySequence) =
+let inline matchAll ([<InlineIfLambda>] predicate: byte -> bool) (seq: byte ReadOnlySequence) =
     let mutable reader = SequenceReader(seq)
     let mutable value = 0uy
     let mutable ok = true
@@ -106,6 +106,15 @@ let inline trimLineBreak (seq: byte ReadOnlySequence) =
         trimSuffixByte '\r'B trimmed
     else
         trimmed
+
+let inline trimTrailingSpace (seq: byte ReadOnlySequence) =
+    trimSuffixWhile (fun b -> b = ' 'B || b = '\t'B) seq
+
+/// Removes leading and trailing whitespace.
+let inline trimSpace (seq: byte ReadOnlySequence) =
+    let mutable reader = SequenceReader(seq)
+    do ignore <| reader.AdvancePastAny(SpaceBytes.Span)
+    trimTrailingSpace reader.UnreadSequence
 
 /// Reads bytes up to the next SP or HTAB and advances past the complete contiguous separator run.
 /// Returns false if no separator is present.

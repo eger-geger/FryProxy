@@ -18,7 +18,7 @@ let emptyLine: unit Parser =
 let field: Field Parser =
     bufferedParser {
         let! name, value =
-            Parser.decodeThrough '\n'B Field.trySplitNameValue
+            Parser.decodeThrough '\n'B Field.tryParseNameValue
             |> Parser.requireValue
             |> Parser.commit
 

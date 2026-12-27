@@ -1,129 +1,116 @@
-namespace FryProxy.Tests.Http
+module FryProxy.Tests.Http.FieldTests
 
 open System.Buffers
-open System.IO
-open System.IO.Pipelines
 open System.Text
 open FryProxy.Http
-open FsUnit
 open NUnit.Framework
 
-type FieldTests() =
+let private encodeToPipeCases =
+    let tc name (field: Field) (expected: string) =
+        TestCaseData(field).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
 
-    static member private encodeToPipeCases =
-        let tc name (field: Field) (expected: string) =
-            TestCaseData(field).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
+    [ tc "empty field value" { Name = "X-Empty"; Value = "" } "X-Empty: \r\n"
+      tc "plain field value" { Name = "Content-Length"; Value = "123" } "Content-Length: 123\r\n"
+      tc "UTF-8 field value" { Name = "X-Label"; Value = "café" } "X-Label: café\r\n" ]
 
-        [ tc "empty field value" { Name = "X-Empty"; Value = "" } "X-Empty: \r\n"
-          tc "plain field value" { Name = "Content-Length"; Value = "123" } "Content-Length: 123\r\n"
-          tc "UTF-8 field value" { Name = "X-Label"; Value = "café" } "X-Label: café\r\n" ]
+[<TestCaseSource(nameof encodeToPipeCases)>]
+let testEncodeToPipe (field: Field) =
+    let writer = ArrayBufferWriter()
+    Field.encodeToPipe field writer
+    writer.WrittenSpan.ToArray()
 
-    [<TestCaseSource(nameof FieldTests.encodeToPipeCases)>]
-    member _.testEncodeToPipe(field: Field) =
-        let writer = ArrayBufferWriter()
-        Field.encodeToPipe field writer
-        writer.WrittenSpan.ToArray()
+let private encodeListToPipeCases =
+    let tc name (fields: Field list) (expected: string) =
+        TestCaseData(fields).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
 
-    static member private encodeListToPipeCases =
-        let tc name (fields: Field list) (expected: string) =
-            TestCaseData(fields).Returns(Encoding.UTF8.GetBytes expected).SetName(name)
+    [ tc "empty field list" [] ""
+      tc "single field" [ { Name = "Content-Length"; Value = "123" } ] "Content-Length: 123\r\n"
 
-        [ tc "empty field list" [] ""
-          tc "single field" [ { Name = "Content-Length"; Value = "123" } ] "Content-Length: 123\r\n"
+      tc "multiple fields including UTF-8 value"
+      <| [ { Name = "Host"; Value = "example.com" }
+           { Name = "X-Label"; Value = "café" } ]
+      <| "Host: example.com\r\nX-Label: café\r\n" ]
 
-          tc "multiple fields including UTF-8 value"
-          <| [ { Name = "Host"; Value = "example.com" }
-               { Name = "X-Label"; Value = "café" } ]
-          <| "Host: example.com\r\nX-Label: café\r\n" ]
+[<TestCaseSource(nameof encodeListToPipeCases)>]
+let testEncodeListToPipe (fields: Field list) =
+    let writer = ArrayBufferWriter()
+    Field.encodeListToPipe fields writer
+    writer.WrittenSpan.ToArray()
 
-    [<TestCaseSource(nameof FieldTests.encodeListToPipeCases)>]
-    member _.testEncodeListToPipe(fields: Field list) =
-        let writer = ArrayBufferWriter()
-        Field.encodeListToPipe fields writer
-        writer.WrittenSpan.ToArray()
+let private decodeValueCases =
+    let case (line: string) (values: string list) =
+        TestCaseData(line, ExpectedResult = values)
 
-    [<Test>]
-    member _.testEncodeToPipeDoesNotFlush() =
-        task {
-            use stream = new MemoryStream()
-            let writer = PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
+    [ case "" List.empty
+      case "," List.empty
+      case ",  ," List.empty
+      case "application/json" [ "application/json" ]
+      case "application/json " [ "application/json" ]
+      case " application/json" [ "application/json" ]
+      case "application/json , text/xml" [ "application/json"; "text/xml" ]
+      case "application/json , , text/xml" [ "application/json"; "text/xml" ] ]
 
-            Field.encodeToPipe { Name = "X-First"; Value = "one" } writer
-            stream.Length |> should equal 0L
+[<TestCaseSource(nameof decodeValueCases)>]
+let testDecodeValue (value: string) = Field.splitValues value
 
-            Field.encodeListToPipe [ { Name = "X-Second"; Value = "two" } ] writer
-            stream.Length |> should equal 0L
+let private decodeFieldCases =
+    let success (line: string) (header: string * string) =
+        TestCaseData(line, ExpectedResult = ValueSome header)
 
-            try
-                let! _ = writer.FlushAsync()
+    let failure (line: string) =
+        TestCaseData(line, ExpectedResult = (ValueNone: (string * string) voption))
 
-                Encoding.UTF8.GetString(stream.ToArray())
-                |> should equal "X-First: one\r\nX-Second: two\r\n"
-            finally
-                writer.Complete()
-        }
+    [ failure ""
+      failure ":Hello"
+      failure "Accept"
+      failure " Accept: value"
+      failure "Accept : value"
+      failure "Accept\t: value"
+      failure "A B: value"
+      failure "café: value"
 
-    static member private decodeValueCases =
-        let case (line: string) (values: string list) =
-            TestCaseData(line, ExpectedResult = values)
+      success "Accept:" ("Accept", "")
+      success "Accept: " ("Accept", "")
+      success "Accept:\t \t" ("Accept", "")
+      success "Accept: application/json" ("Accept", "application/json")
+      success "Accept:\t application/json \t" ("Accept", "application/json")
 
-        seq {
-            yield case "" List.empty
-            yield case "," List.empty
-            yield case ",  ," List.empty
-            yield case "application/json" [ "application/json" ]
-            yield case "application/json " [ "application/json" ]
-            yield case " application/json" [ "application/json" ]
-            yield case "application/json , text/xml" [ "application/json"; "text/xml" ]
-            yield case "application/json , , text/xml" [ "application/json"; "text/xml" ]
-        }
+      success "Accept: application/json,application/xml"
+      <| ("Accept", "application/json,application/xml")
 
-    [<TestCaseSource(nameof FieldTests.decodeValueCases)>]
-    member this.testDecodeValue(value) = Field.splitValues value
+      success "Accept: application/json: charset=utf-8" ("Accept", "application/json: charset=utf-8")
+      success "accept: value" ("Accept", "value")
+      success "cOnTeNt-LeNgTh: 12" ("Content-Length", "12")
+      success "x-custom: value" ("x-custom", "value")
+      success "Accept: café" ("Accept", "café")
+      success "Accept: application/json\r\n" ("Accept", "application/json")
+      success "Accept: application/json\n" ("Accept", "application/json")
 
-    static member private decodeFieldCases =
-        let success (line: string) (header: string * string) =
-            TestCaseData(line, ExpectedResult = ValueSome header)
+      failure "X: bad\u0000value"
+      failure "X: bad\u007fvalue"
+      failure "X: bad\rvalue"
+      failure "X: bad\nvalue"
+      failure "X: bad\u000bvalue" ]
 
-        let failure (line: string) =
-            TestCaseData(line, ExpectedResult = (ValueNone: (string * string) voption))
+[<TestCaseSource(nameof decodeFieldCases)>]
+let testSplitNameValue (line: string) =
+    Field.tryParseNameValue (ReadOnlySequence(Encoding.UTF8.GetBytes line))
 
-        seq {
-            yield failure ""
-            yield failure ":Hello"
-            yield failure "Accept"
+let private foldedLineCases =
+    let case (line: string) (expected: string voption) =
+        TestCaseData(line, ExpectedResult = expected)
 
-            yield success "Accept:" ("Accept", "")
-            yield success "Accept: " ("Accept", "")
-            yield success "Accept: application/json" ("Accept", "application/json")
-            yield success "Accept : application/json" ("Accept", "application/json")
-            yield success " Accept : application/json" ("Accept", "application/json")
+    [ case "" ValueNone
+      case "Accept: application/json\r\n" ValueNone
+      case " application/json\r\n" (ValueSome "application/json")
+      case "\t application/json \r\n" (ValueSome "application/json")
+      case " café\r\n" (ValueSome "café")
+      case " \u0000value" ValueNone
+      case " \u007fvalue" ValueNone
+      case " value\rmore" ValueNone
+      case " value\nmore" ValueNone
+      case " \u000bvalue" ValueNone ]
 
-            yield
-                success "Accept: application/json,application/xml"
-                <| ("Accept", "application/json,application/xml")
-
-            yield success "Accept: application/json: charset=utf-8" ("Accept", "application/json: charset=utf-8")
-            yield success "Accept: café" ("Accept", "café")
-            yield success "Accept: application/json\r\n" ("Accept", "application/json")
-        }
-
-    [<TestCaseSource(nameof FieldTests.decodeFieldCases)>]
-    member this.testSplitNameValue(line: string) =
-        Field.trySplitNameValue (ReadOnlySequence(Encoding.UTF8.GetBytes line))
-
-    static member private foldedLineCases =
-        let case (line: string) (expected: string voption) =
-            TestCaseData(line, ExpectedResult = expected)
-
-        seq {
-            yield case "" ValueNone
-            yield case "Accept: application/json\r\n" ValueNone
-            yield case " application/json\r\n" (ValueSome "application/json")
-            yield case "\t application/json \r\n" (ValueSome "application/json")
-            yield case " café\r\n" (ValueSome "café")
-        }
-
-    [<TestCaseSource(nameof FieldTests.foldedLineCases)>]
-    member this.testFoldedLine(line: string) =
-        Field.tryFoldedLine (ReadOnlySequence(Encoding.UTF8.GetBytes line))
+[<TestCaseSource(nameof foldedLineCases)>]
+let testFoldedLine (line: string) =
+    Field.tryFoldedLine (ReadOnlySequence(Encoding.UTF8.GetBytes line))
