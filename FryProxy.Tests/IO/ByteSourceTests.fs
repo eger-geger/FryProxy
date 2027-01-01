@@ -1,5 +1,7 @@
 ﻿module FryProxy.Tests.IO.ByteSourceTests
 
+open System
+open System.Buffers
 open System.IO
 open System.IO.Pipelines
 open FryProxy.IO
@@ -40,3 +42,42 @@ let ``reads a source into bytes and copies it to a stream`` () =
         do! streamSource.CopyToStreamAsync(output)
         output.ToArray() |> should equal expected
     }
+
+[<Test>]
+let ``empty byte source is reusable and copies without touching destinations`` () =
+    task {
+        let source = EmptyByteSource.Instance
+        source.Size |> should equal 0UL
+        Object.ReferenceEquals(source, EmptyByteSource.Instance) |> should equal true
+        Object.ReferenceEquals(source, source.Slice(0, 0UL)) |> should equal true
+
+        let destination = [| 1uy; 2uy |]
+        do! source.CopyToMemoryAsync(destination.AsMemory())
+        destination |> should equal [| 1uy; 2uy |]
+
+        let pipe = Pipe()
+        pipe.Writer.Write("foo"B)
+
+        let! result = source.CopyToPipeAsync(pipe.Writer)
+        result |> shouldEqual (FlushResult())
+
+        let mutable pendingRead = Unchecked.defaultof<ReadResult>
+        pipe.Reader.TryRead(&pendingRead) |> should equal false
+
+        let! flushResult = pipe.Writer.FlushAsync()
+        flushResult |> shouldEqual (FlushResult())
+
+        let! readResult = pipe.Reader.ReadAsync()
+        readResult.Buffer.FirstSpan.ToArray() |> should equal "foo"B
+        pipe.Reader.AdvanceTo(readResult.Buffer.End)
+    }
+
+[<Test>]
+let ``empty byte source rejects nonempty slices`` () =
+    let source = EmptyByteSource.Instance
+
+    Assert.Throws<ArgumentOutOfRangeException>(fun () -> source.Slice(-1, 0UL) |> ignore)
+    |> ignore
+
+    Assert.Throws<ArgumentOutOfRangeException>(fun () -> source.Slice(0, 1UL) |> ignore)
+    |> ignore

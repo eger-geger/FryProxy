@@ -20,6 +20,29 @@ type IByteSource =
     /// Asynchronously consume the source by copying its bytes to a pipe writer.
     abstract CopyToPipeAsync: PipeWriter -> ValueTask<FlushResult>
 
+/// A reusable empty source whose copy operations complete immediately without writing or flushing destinations.
+[<Sealed>]
+type EmptyByteSource private () =
+    static let instance = EmptyByteSource() :> IByteSource
+
+    static member Instance = instance
+
+    interface IByteSource with
+        member _.Size = 0UL
+
+        member _.Slice(start, length) =
+            if start <> 0 then
+                raise (ArgumentOutOfRangeException(nameof start))
+
+            if length <> 0UL then
+                raise (ArgumentOutOfRangeException(nameof length))
+
+            instance
+
+        member _.CopyToMemoryAsync(_: byte Memory) = ValueTask.CompletedTask
+
+        member _.CopyToPipeAsync(_: PipeWriter) = ValueTask<FlushResult>(FlushResult())
+
 [<AutoOpen>]
 module ByteSourceExtensions =
 
