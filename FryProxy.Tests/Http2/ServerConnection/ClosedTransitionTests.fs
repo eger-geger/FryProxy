@@ -3,6 +3,7 @@
 open System
 open FryProxy.Http2
 open FryProxy.Http2.Frames
+open FryProxy.IO
 open NUnit.Framework
 
 let closedCnx = { ServerConnection.Empty with NextStreamId = 9u }
@@ -54,7 +55,7 @@ let closedStreamTestCases =
 
         Frame.emptyData 1u
         |> TestCaseData
-        |> _.Returns(Transition.connectionError ErrorCode.STREAM_CLOSED openedCnx)
+        |> _.Returns(Transition.streamErrorWithData ErrorCode.STREAM_CLOSED 1u MemoryByteSource.Empty openedCnx)
         |> _.SetName("data on closed stream")
     }
 

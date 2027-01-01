@@ -48,14 +48,21 @@ let transitionTestCases =
 
     let binaryData = ReadOnlyMemory([| 0uy; 1uy; 2uy; 3uy; 4uy; 5uy; 6uy; 7uy |])
 
-    let tc name (frame: Frame) (expected: ConnectionStateTransition) =
-        TestCaseData([| box frame |], ExpectedResult = expected).SetName(name)
+    let dataStream =
+        { H2Stream.Open 1u with
+            InboundWindow = FlowControl.DefaultWindowSize - binaryData.Length }
 
-    [ tc "open another stream"
+    let tc name (frame: Frame) (expected: ConnectionStateTransition) =
+        TestCaseData(frame, ExpectedResult = expected).SetName(name)
+
+    [ tc "open another stream with default inbound credit"
       <| Frame.headers 3u ReadOnlyMemory.Empty
       <| ({ openCnx with
               NextStreamId = 5u
-              ActiveStreams = openCnx.ActiveStreams.Add(3u, H2Stream.Open 3u)
+              ActiveStreams =
+                  openCnx.ActiveStreams
+                  |> Map.add 1u (H2Stream.Open 1u)
+                  |> Map.add 3u (H2Stream.Open 3u)
               OpenedStreams = [ (1u, 3u) ] }
           |> ConnectionState.withPendingHeader 3u SizedBuffer.Empty
           |> Transition.pending)
@@ -91,7 +98,12 @@ let transitionTestCases =
 
       tc "data frame"
       <| Frame.binaryData 1u binaryData
-      <| Transition.content (MemoryByteSource binaryData) (H2Stream.Open 1u) openCnx
+      <| Transition.content
+          (MemoryByteSource binaryData)
+          dataStream
+          { openCnx with
+              InboundWindow = FlowControl.DefaultWindowSize - binaryData.Length
+              ActiveStreams = Map.add 1u dataStream openCnx.ActiveStreams }
 
       tc "unexpected continuation frame"
       <| Frame.continuation 1u ReadOnlyMemory.Empty

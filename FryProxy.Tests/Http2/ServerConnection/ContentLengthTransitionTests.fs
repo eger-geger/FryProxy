@@ -15,6 +15,12 @@ open NUnit.Framework
 let private zeroTable = { Table.empty with Capacity = 0u }
 let private emptyConn = { ServerConnection.Empty with HPackTable = zeroTable }
 
+let private streamError sid code =
+    StreamError(sid, code, EmptyByteSource.Instance)
+
+let private streamErrorWithData sid code size =
+    StreamError(sid, code, MemoryByteSource(ReadOnlyMemory(Array.create size 0uy)))
+
 let private requestFields (contentLengths: string list) =
     [ { Name = ":method"; Value = "POST" }
       { Name = ":scheme"; Value = "https" }
@@ -53,202 +59,202 @@ let private trailerContentLengthFrame (conn: ConnectionState) =
 
 [<Test>]
 let ``accepts content-length matched by one final DATA frame`` () =
-    let struct (conn1, actual1) =
+    let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    actual1 |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with DataBudget = ValueSome 8UL },
-        requestFields [ "8" ] |> List.map FieldPack.Default
-    )
+    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
 
-    let actual2 = ServerConnection.transition conn1 (dataFrame 8 true) |> sndv
+    trans1 |> should equal
+    <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
 
-    actual2 |> should equal
-    <| MessageBody(
-        { H2Stream.Open 1u with State = HalfClosedRemote; DataBudget = ValueSome 0UL },
-        MemoryByteSource(ReadOnlyMemory(Array.create 8 0uy)) :> IByteSource
-    )
+    let s2 =
+        { H2Stream.Open 1u with
+            State = HalfClosedRemote
+            InboundWindow = FlowControl.DefaultWindowSize - 8
+            RemainingContent = ValueSome 0UL }
+
+    ServerConnection.transition conn1 (dataFrame 8 true) |> sndv |> should equal
+    <| MessageBody(s2, MemoryByteSource(ReadOnlyMemory(Array.create 8 0uy)))
 
 [<Test>]
 let ``accepts content-length matched across multiple DATA frames`` () =
-    let struct (conn1, actual1) =
+    let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    actual1 |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with DataBudget = ValueSome 8UL },
-        requestFields [ "8" ] |> List.map FieldPack.Default
-    )
+    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
 
-    let struct (conn2, actual2) = ServerConnection.transition conn1 (dataFrame 4 false)
+    trans1 |> should equal
+    <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
 
-    actual2 |> should equal
-    <| MessageBody(
-        { H2Stream.Open 1u with DataBudget = ValueSome 4UL },
-        MemoryByteSource(ReadOnlyMemory(Array.create 4 0uy)) :> IByteSource
-    )
+    let s2 =
+        { H2Stream.Open 1u with
+            InboundWindow = FlowControl.DefaultWindowSize - 4
+            RemainingContent = ValueSome 4UL }
 
-    let actual3 = ServerConnection.transition conn2 (dataFrame 4 true) |> sndv
+    let struct (conn2, trans2) = ServerConnection.transition conn1 (dataFrame 4 false)
 
-    actual3 |> should equal
-    <| MessageBody(
-        { H2Stream.Open 1u with State = HalfClosedRemote; DataBudget = ValueSome 0UL },
-        MemoryByteSource(ReadOnlyMemory(Array.create 4 0uy)) :> IByteSource
-    )
+    trans2 |> should equal
+    <| MessageBody(s2, MemoryByteSource(ReadOnlyMemory(Array.create 4 0uy)))
+
+    let s3 =
+        { H2Stream.Open 1u with
+            State = HalfClosedRemote
+            InboundWindow = FlowControl.DefaultWindowSize - 8
+            RemainingContent = ValueSome 0UL }
+
+    ServerConnection.transition conn2 (dataFrame 4 true) |> sndv |> should equal
+    <| MessageBody(s3, MemoryByteSource(ReadOnlyMemory(Array.create 4 0uy)))
 
 [<Test>]
 let ``rejects DATA payload longer than content-length`` () =
-    let struct (conn1, actual1) =
+    let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    actual1 |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with DataBudget = ValueSome 8UL },
-        requestFields [ "8" ] |> List.map FieldPack.Default
-    )
+    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
 
-    let actual2 = ServerConnection.transition conn1 (dataFrame 9 false) |> sndv
-    actual2 |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
+    trans1 |> should equal
+    <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
+
+    ServerConnection.transition conn1 (dataFrame 9 false) |> sndv |> should equal
+    <| streamErrorWithData 1u ErrorCode.PROTOCOL_ERROR 9
 
 [<Test>]
 let ``rejects final DATA frame that leaves content-length unsatisfied`` () =
-    let struct (conn1, actual1) =
+    let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    actual1 |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with DataBudget = ValueSome 8UL },
-        requestFields [ "8" ] |> List.map FieldPack.Default
-    )
+    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
 
-    let actual2 = ServerConnection.transition conn1 (dataFrame 7 true) |> sndv
-    actual2 |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
+    trans1 |> should equal
+    <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
+
+    ServerConnection.transition conn1 (dataFrame 7 true) |> sndv |> should equal
+    <| streamErrorWithData 1u ErrorCode.PROTOCOL_ERROR 7
 
 [<Test>]
 let ``accepts empty final DATA frame for zero content-length`` () =
-    let struct (conn1, actual1) =
+    let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "0" ] false)
 
-    actual1 |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with DataBudget = ValueSome 0UL },
-        requestFields [ "0" ] |> List.map FieldPack.Default
-    )
+    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 0UL }
 
-    let actual2 = ServerConnection.transition conn1 (dataFrame 0 true) |> sndv
+    trans1 |> should equal
+    <| HeaderFields(s1, requestFields [ "0" ] |> List.map FieldPack.Default)
 
-    actual2 |> should equal
-    <| MessageBody(
-        { H2Stream.Open 1u with State = HalfClosedRemote; DataBudget = ValueSome 0UL },
-        MemoryByteSource(ReadOnlyMemory(Array.empty<byte>)) :> IByteSource
-    )
+    let s2 =
+        { H2Stream.Open 1u with
+            State = HalfClosedRemote
+            RemainingContent = ValueSome 0UL }
+
+    ServerConnection.transition conn1 (dataFrame 0 true) |> sndv |> should equal
+    <| MessageBody(s2, MemoryByteSource.Empty)
 
 [<Test>]
 let ``accepts matching body when local side is half-closed`` () =
-    let struct (conn1, actual1) =
+    let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    actual1 |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with DataBudget = ValueSome 8UL },
-        requestFields [ "8" ] |> List.map FieldPack.Default
-    )
+    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
 
-    let stream = conn1.ActiveStreams[1u]
+    trans1 |> should equal
+    <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
 
-    let conn2 = ConnectionState.addStream { stream with State = HalfClosedLocal } conn1
+    let conn2 =
+        ConnectionState.updateStream { conn1.ActiveStreams[1u] with State = HalfClosedLocal } conn1
 
-    let actual2 = ServerConnection.transition conn2 (dataFrame 8 true) |> sndv
+    let s2 =
+        { H2Stream.Open 1u with
+            State = Closed
+            InboundWindow = FlowControl.DefaultWindowSize - 8
+            RemainingContent = ValueSome 0UL }
 
-    actual2 |> should equal
-    <| MessageBody(
-        { H2Stream.Open 1u with State = Closed; DataBudget = ValueSome 0UL },
-        MemoryByteSource(ReadOnlyMemory(Array.create 8 0uy)) :> IByteSource
-    )
+    ServerConnection.transition conn2 (dataFrame 8 true) |> sndv |> should equal
+    <| MessageBody(s2, MemoryByteSource(ReadOnlyMemory(Array.create 8 0uy)))
 
 [<Test>]
 let ``rejects short body when local side is half-closed`` () =
-    let struct (conn1, actual1) =
+    let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    actual1 |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with DataBudget = ValueSome 8UL },
-        requestFields [ "8" ] |> List.map FieldPack.Default
-    )
+    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
 
-    let stream = conn1.ActiveStreams[1u]
+    trans1 |> should equal
+    <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
 
-    let conn2 = ConnectionState.addStream { stream with State = HalfClosedLocal } conn1
+    let conn2 = ConnectionState.updateStream { s1 with State = HalfClosedLocal } conn1
 
-    let actual2 = ServerConnection.transition conn2 (dataFrame 7 true) |> sndv
-    actual2 |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
+    ServerConnection.transition conn2 (dataFrame 7 true) |> sndv |> should equal
+    <| streamErrorWithData 1u ErrorCode.PROTOCOL_ERROR 7
 
 [<Test>]
 let ``rejects DATA after remote side has ended stream`` () =
-    let struct (conn1, actual1) =
+    let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    actual1 |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with DataBudget = ValueSome 8UL },
-        requestFields [ "8" ] |> List.map FieldPack.Default
-    )
+    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
 
-    let struct (conn2, actual2) = ServerConnection.transition conn1 (dataFrame 8 true)
+    trans1 |> should equal
+    <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
 
-    actual2 |> should equal
-    <| MessageBody(
-        { H2Stream.Open 1u with State = HalfClosedRemote; DataBudget = ValueSome 0UL },
-        MemoryByteSource(ReadOnlyMemory(Array.create 8 0uy)) :> IByteSource
-    )
+    let struct (conn2, trans2) = ServerConnection.transition conn1 (dataFrame 8 true)
 
-    let actual3 = ServerConnection.transition conn2 (dataFrame 0 true) |> sndv
-    actual3 |> should equal <| StreamError(1u, ErrorCode.STREAM_CLOSED)
+    let s2 =
+        { H2Stream.Open 1u with
+            State = HalfClosedRemote
+            InboundWindow = FlowControl.DefaultWindowSize - 8
+            RemainingContent = ValueSome 0UL }
+
+    trans2 |> should equal
+    <| MessageBody(s2, MemoryByteSource(ReadOnlyMemory(Array.create 8 0uy)))
+
+    ServerConnection.transition conn2 (dataFrame 0 true) |> sndv |> should equal
+    <| streamErrorWithData 1u ErrorCode.STREAM_CLOSED 0
 
 [<Test>]
-let ``rejects DATA on an already closed stream at connection level`` () =
-    let struct (conn1, actual1) =
+let ``reports STREAM_CLOSED for DATA on a closed stream while updating flow control window`` () =
+    let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    actual1 |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with DataBudget = ValueSome 8UL },
-        requestFields [ "8" ] |> List.map FieldPack.Default
-    )
+    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
 
-    let connClosed = { conn1 with ActiveStreams = Map.remove 1u conn1.ActiveStreams }
+    trans1 |> should equal
+    <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
 
-    let actual2 = ServerConnection.transition connClosed (dataFrame 0 true) |> sndv
-    actual2 |> should equal <| ConnectionError ErrorCode.STREAM_CLOSED
+    let conn2 = { conn1 with ActiveStreams = Map.remove 1u conn1.ActiveStreams }
+    let conn3 = { conn2 with InboundWindow = FlowControl.DefaultWindowSize - 1 }
+
+    ServerConnection.transition conn2 (dataFrame 1 false) |> should equal
+    <| struct (conn3, streamErrorWithData 1u ErrorCode.STREAM_CLOSED 1)
 
 [<Test>]
 let ``accepts zero content-length in HEADERS ending the stream`` () =
-    let actual =
-        ServerConnection.transition emptyConn (requestHeaderFrame [ "0" ] true) |> sndv
+    let s1 =
+        { H2Stream.Open 1u with
+            State = HalfClosedRemote
+            RemainingContent = ValueSome 0UL }
 
-    actual |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with State = HalfClosedRemote; DataBudget = ValueSome 0UL },
-        requestFields [ "0" ] |> List.map FieldPack.Default
-    )
+    let expectedFields = requestFields [ "0" ] |> List.map FieldPack.Default
+
+    ServerConnection.transition emptyConn (requestHeaderFrame [ "0" ] true)
+    |> sndv
+    |> should equal
+    <| HeaderFields(s1, expectedFields)
 
 [<Test>]
 let ``rejects nonzero content-length in HEADERS ending the stream`` () =
-    let actual =
-        ServerConnection.transition emptyConn (requestHeaderFrame [ "1" ] true) |> sndv
-
-    actual |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
+    ServerConnection.transition emptyConn (requestHeaderFrame [ "1" ] true)
+    |> sndv
+    |> should equal
+    <| streamError 1u ErrorCode.PROTOCOL_ERROR
 
 [<Test>]
 let ``refuses request above GOAWAY last-stream limit`` () =
     let conn = { emptyConn with LastStreamId = ValueSome 0u }
 
-    let actual =
-        ServerConnection.transition conn (requestHeaderFrame [ "1" ] false) |> sndv
-
-    actual |> should equal <| StreamError(1u, ErrorCode.REFUSED_STREAM)
+    ServerConnection.transition conn (requestHeaderFrame [ "1" ] false)
+    |> sndv
+    |> should equal
+    <| streamError 1u ErrorCode.REFUSED_STREAM
 
 [<Test>]
 let ``rejects nonzero content-length in fragmented HEADERS ending the stream`` () =
@@ -270,48 +276,44 @@ let ``rejects nonzero content-length in fragmented HEADERS ending the stream`` (
         Frame.continuation 1u (headerBytes.Slice(splitAt))
         |> Frame.withFlags ContinuationFlags.END_HEADERS
 
-    let struct (conn1, actual1) = ServerConnection.transition emptyConn headersFrame
-    actual1 |> should equal <| TransitionResult.None
+    let struct (conn1, trans1) = ServerConnection.transition emptyConn headersFrame
+    trans1 |> should equal <| TransitionResult.None
 
-    let actual2 = ServerConnection.transition conn1 continuationFrame |> sndv
-    actual2 |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
+    ServerConnection.transition conn1 continuationFrame |> sndv |> should equal
+    <| streamError 1u ErrorCode.PROTOCOL_ERROR
 
 [<Test; Ignore("Malformed content-length values are currently treated as if the field were absent.")>]
 let ``rejects malformed content-length values`` () =
-    let actual =
-        ServerConnection.transition emptyConn (requestHeaderFrame [ "invalid" ] false)
-        |> sndv
-
-    actual |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
+    ServerConnection.transition emptyConn (requestHeaderFrame [ "invalid" ] false)
+    |> sndv
+    |> should equal
+    <| streamError 1u ErrorCode.PROTOCOL_ERROR
 
 [<Test; Ignore("Content-length parsing does not yet enforce the digits-only field grammar.")>]
 let ``rejects leading plus sign in content-length`` () =
-    let actual =
-        ServerConnection.transition emptyConn (requestHeaderFrame [ "+8" ] false)
-        |> sndv
-
-    actual |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
+    ServerConnection.transition emptyConn (requestHeaderFrame [ "+8" ] false)
+    |> sndv
+    |> should equal
+    <| streamError 1u ErrorCode.PROTOCOL_ERROR
 
 [<Test; Ignore("Only the first content-length field is currently considered.")>]
 let ``rejects conflicting duplicate content-length fields`` () =
-    let actual =
-        ServerConnection.transition emptyConn (requestHeaderFrame [ "8"; "9" ] false)
-        |> sndv
-
-    actual |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
+    ServerConnection.transition emptyConn (requestHeaderFrame [ "8"; "9" ] false)
+    |> sndv
+    |> should equal
+    <| streamError 1u ErrorCode.PROTOCOL_ERROR
 
 [<Test; Ignore("Trailer validation does not yet prohibit content-length.")>]
 let ``rejects content-length in trailers`` () =
-    let struct (conn1, actual1) =
+    let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "0" ] false)
 
-    actual1 |> should equal
-    <| HeaderFields(
-        { H2Stream.Open 1u with DataBudget = ValueSome 0UL },
-        requestFields [ "0" ] |> List.map FieldPack.Default
-    )
+    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 0UL }
 
-    let actual2 =
-        ServerConnection.transition conn1 (trailerContentLengthFrame conn1) |> sndv
+    trans1 |> should equal
+    <| HeaderFields(s1, requestFields [ "0" ] |> List.map FieldPack.Default)
 
-    actual2 |> should equal <| StreamError(1u, ErrorCode.PROTOCOL_ERROR)
+    ServerConnection.transition conn1 (trailerContentLengthFrame conn1)
+    |> sndv
+    |> should equal
+    <| streamError 1u ErrorCode.PROTOCOL_ERROR

@@ -33,6 +33,7 @@
         <Compile Include="Extension\OptionTests.fs"/>
         <Compile Include="Extension\ListTests.fs" />
         <Compile Include="Extension\PipeReaderTests.fs" />
+        <Compile Include="Http2\ServerConnection\H2StreamTests.fs" />
         <Compile Include="Lib\RangeListTests.fs" />
         <Compile Include="Lib\DisposableStackTests.fs" />
         <Compile Include="IO\Echo.fs" />
@@ -77,6 +78,7 @@
         <Compile Include="Http2\ServerConnection\AdjacentStreamsTests.fs" />
         <Compile Include="Http2\ServerConnection\OpenTransitionTests.fs" />
         <Compile Include="Http2\ServerConnection\ContentLengthTransitionTests.fs" />
+        <Compile Include="Http2\ServerConnection\InboundFlowControlTests.fs" />
         <Compile Include="Http2\ServerConnection\HalfClosedTransitionTests.fs" />
         <Compile Include="Http2\ServerConnection\PendingHeaderTests.fs" />
         <Compile Include="Http2\ServerConnection\IdleTransitionTests.fs" />

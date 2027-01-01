@@ -39,8 +39,12 @@ let transitionTestCases =
 
     let binaryData = ReadOnlyMemory([| 0uy; 1uy; 2uy; 3uy |])
 
+    let dataErrorTransition =
+        Transition.streamErrorWithData ErrorCode.STREAM_CLOSED 1u (MemoryByteSource(binaryData))
+        <| (closedCnx remote |> ConnectionState.consumeInboundWindow binaryData.Length)
+
     let validTrailerTransition =
-        Transition.trailerFields (H2Stream.Closed 1u) trailerFields
+        Transition.trailerFields { local with State = Closed } trailerFields
         <| { closedCnx local with HPackTable = trailerTable }
 
     [ tc "reset stream closes half-closed-remote stream"
@@ -66,7 +70,7 @@ let transitionTestCases =
       tc "data on half-closed-remote stream"
       <| remote
       <| Frame.binaryData 1u binaryData
-      <| streamError remote ErrorCode.STREAM_CLOSED
+      <| dataErrorTransition
 
       tc "push promise on half-closed-remote stream"
       <| remote
@@ -121,7 +125,7 @@ let testWindowUpdateIncrementsHalfClosedStreamWindow () =
     let stream = Map.find 1u cnx.ActiveStreams
 
     let pending =
-        stream.Window.ConsumeAsync(1u, System.Threading.CancellationToken.None)
+        stream.OutboundWindow.ConsumeAsync(1u, System.Threading.CancellationToken.None)
 
     pending.IsCompleted |> shouldEqual false
 
@@ -130,7 +134,7 @@ let testWindowUpdateIncrementsHalfClosedStreamWindow () =
     |> shouldEqual (Transition.pending cnx)
 
     let windowCredit =
-        stream.Window.ConsumeAsync(11u, System.Threading.CancellationToken.None)
+        stream.OutboundWindow.ConsumeAsync(11u, System.Threading.CancellationToken.None)
 
     windowCredit.IsCompletedSuccessfully |> shouldEqual true
     windowCredit.Result |> shouldEqual 10u
@@ -139,7 +143,7 @@ let testWindowUpdateIncrementsHalfClosedStreamWindow () =
 let testWindowUpdateOverflowResetsHalfClosedStream () =
     let cnx = createHalfClosedCnx (H2Stream.HalfClosedRemote 1u)
     let stream = Map.find 1u cnx.ActiveStreams
-    stream.Window.TryUpdateSize(Int32.MaxValue) |> shouldEqual true
+    stream.OutboundWindow.TryUpdateSize(Int32.MaxValue) |> shouldEqual true
 
     Frame.windowUpdate 1u 1u
     |> ServerConnection.transition cnx
@@ -159,7 +163,8 @@ let testLocalEndClosesRemoteHalfClosedStream () =
 
     Frame.emptyData 1u
     |> ServerConnection.transition closed
-    |> shouldEqual (Transition.connectionError ErrorCode.STREAM_CLOSED closed)
+    |> shouldEqual
+        (Transition.streamErrorWithData ErrorCode.STREAM_CLOSED 1u MemoryByteSource.Empty closed)
 
 [<Test>]
 let testLocalEndDoesNotCloseOpenRequest () =

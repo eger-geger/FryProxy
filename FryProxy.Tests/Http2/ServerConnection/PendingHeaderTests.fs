@@ -134,10 +134,13 @@ let testTransitionSucceeds () =
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition cnx3
     |> shouldEqual (
-        Transition.headerFields
-            (H2Stream.Open 3u)
-            betaFields
-            { cnx3 with PendingFields = ValueNone; HPackTable = table3 }
+        let stream3 = { H2Stream.Open 3u with RemainingContent = ValueSome 156UL }
+
+        Transition.headerFields stream3 betaFields
+        <| { cnx3 with
+               ActiveStreams = Map.add 3u stream3 cnx3.ActiveStreams
+               PendingFields = ValueNone
+               HPackTable = table3 }
     )
 
 [<Test>]

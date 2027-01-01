@@ -17,12 +17,14 @@ let transitionTestCases =
     let pingBody = ReadOnlyMemory([| 0uy; 1uy; 2uy; 3uy; 4uy; 5uy; 6uy; 7uy |])
 
     let tc name (frame: Frame) (expected: ConnectionStateTransition) =
-        TestCaseData([| box frame |], ExpectedResult = expected).SetName(name)
+        TestCaseData(frame, ExpectedResult = expected).SetName(name)
 
     let pending name frame =
         tc name frame (Transition.pending shuttingDownCnx)
 
-    [ pending "second go away" (Frame.goAway 1u ErrorCode.NO_ERROR)
+    [ tc "second go away"
+      <| Frame.goAway 1u ErrorCode.NO_ERROR
+      <| Transition.pending { shuttingDownCnx with LastStreamId = ValueSome 1u }
 
       tc "second go away with error"
       <| Frame.goAway 1u ErrorCode.PROTOCOL_ERROR
@@ -43,7 +45,9 @@ let transitionTestCases =
       <| Frame.emptyData 1u
       <| Transition.content (MemoryByteSource()) (H2Stream.Open 1u) shuttingDownCnx
 
-      pending "remaining data on ignored stream" (Frame.emptyData 11u |> Frame.withFlags HeadersFlags.END_STREAM)
+      tc "remaining data on ignored stream"
+      <| (Frame.emptyData 11u |> Frame.withFlags HeadersFlags.END_STREAM)
+      <| Transition.discard MemoryByteSource.Empty shuttingDownCnx
 
       pending "priority frame" (Frame.priority 1u)
 

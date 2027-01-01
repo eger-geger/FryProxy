@@ -96,7 +96,7 @@ let private reply
         let! body = MessageBody.read response.Body
 
         trace $"[REPLY] consuming [{body.Length}] from #{h2s.Id} flow control"
-        let chunks = h2s.Window.SliceAsync(body).GetAsyncEnumerator(cancel)
+        let chunks = h2s.OutboundWindow.SliceAsync(body).GetAsyncEnumerator(cancel)
 
         while! chunks.MoveNextAsync() do
             trace $"[REPLY] consumed [{chunks.Current.Length}] from #{h2s.Id} flow control"
@@ -154,7 +154,7 @@ let private executePipelineCore
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame goAway, connectionCts.Token)
                         do responses.Writer.Complete()
                         do! frameEnum.DisposeAsync()
-                    | StreamError(sid, code) ->
+                    | StreamError(sid, code, discard) ->
                         match responders |> Map.tryFind sid with
                         | Some(_, cts) ->
                             use source = cts
@@ -164,6 +164,7 @@ let private executePipelineCore
 
                         let rst = Frame.reset sid code
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame rst, connectionCts.Token)
+                        do! discard.CopyToStreamAsync(Stream.Null)
                     | StreamClosed sid ->
                         match responders |> Map.tryFind sid with
                         | Some(_, cts) ->

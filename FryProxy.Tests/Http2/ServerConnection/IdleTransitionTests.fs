@@ -137,7 +137,9 @@ let transitionTestCases =
 
       tc "windows update on idle stream" (Frame.windowUpdate 1u 1u) <| protocolError
 
-      tc "go away" (Frame.goAway 1u ErrorCode.NO_ERROR) (Transition.pending ServerConnection.Empty)
+      tc "go away"
+      <| Frame.goAway 1u ErrorCode.NO_ERROR
+      <| Transition.pending { ServerConnection.Empty with LastStreamId = ValueSome 1u }
 
       tc "go away non-zero stream Id"
       <| { Frame.goAway 1u ErrorCode.NO_ERROR with Header.StreamId = 1u }

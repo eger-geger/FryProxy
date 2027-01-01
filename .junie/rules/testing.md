@@ -56,7 +56,7 @@
 - Annotate helper parameters when their types are not clear from context, especially in local test-case factories.
 - Pass separate test-case arguments separately when that makes cases clearer; avoid tuples used only to route arguments
   through a helper.
-- Pass test-case arguments directly to `TestCaseData` rather than explicitly boxing them.
+- Pass test-case arguments directly to `TestCaseData`; do not explicitly box them or wrap them in a manually created argument array.
 
 # Stateful, Non-Data-Driven Tests
 
