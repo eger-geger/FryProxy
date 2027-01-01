@@ -13,7 +13,7 @@ open FsUnitTyped
 open NUnit.Framework
 
 let zeroTbl = { Table.empty with Capacity = 0u }
-let zeroCnx = { ServerConnection.Empty with HPackTable = zeroTbl }
+let zeroCnx = { ConnectionState.Empty with HPackTable = zeroTbl }
 
 let failedTransitionTestCases =
     let firstFields =
@@ -97,7 +97,7 @@ let testTransitionSucceeds () =
     let betaBytes, table3 = Table.encodeFieldsMem table2 betaFields
 
     let cnx1 =
-        { ServerConnection.Empty with
+        { ConnectionState.Empty with
             NextStreamId = 3u
             HPackTable = table1
             ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u) ]
@@ -155,7 +155,7 @@ let testReset () =
     let headerBytes, table = Table.encodeFieldsMem zeroTbl fields
 
     let cnx1 =
-        { ServerConnection.Empty with
+        { ConnectionState.Empty with
             NextStreamId = 3u
             HPackTable = table
             ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u) ]

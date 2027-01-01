@@ -114,6 +114,8 @@
         <Compile Include="Http2\Parse.fs"/>
         <Compile Include="Http2\Encode.fs"/>
         <Compile Include="Http2\FlowControlWindow.fs"/>
+        <Compile Include="Http2\H2Stream.fs"/>
+        <Compile Include="Http2\ConnectionState.fs"/>
         <Compile Include="Http2\ServerConnection.fs"/>
         <Compile Include="Http2\Http2Writer.fs"/>
         <Compile Include="Pipeline\Types.fs"/>

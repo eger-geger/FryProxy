@@ -2,7 +2,6 @@
 
 open System
 open System.Buffers
-open System.Diagnostics
 
 open FryProxy.Lib
 open FryProxy.Extension
@@ -11,178 +10,6 @@ open FryProxy.Http2.Hpack
 open FryProxy.Http2.Frames
 open FryProxy.Http2.FrameFlags
 open FryProxy.IO
-
-
-/// Incomplete header or trailer data transmitted on a given stream.
-[<Struct; CustomEquality; NoComparison>]
-type PendingFields =
-    internal
-        { StreamId: StreamId
-          Buffer: byte SizedBuffer
-          Kind: FieldKind }
-
-    interface PendingFields IEquatable with
-        member this.Equals(other: PendingFields) =
-            this.Kind = other.Kind
-            && this.StreamId = other.StreamId
-            && this.Buffer.Size = other.Buffer.Size
-            && this.Buffer.Span.SequenceEqual(other.Buffer.Span)
-
-
-[<Struct; CustomEquality; NoComparison>]
-[<StructuredFormatDisplay("{DisplayText}"); DebuggerDisplay("{DisplayText,nq}")>]
-type H2Stream =
-    internal
-        {
-            /// The identifier of the HTTP/2 stream.
-            Id: StreamId
-            /// The current state of the stream.
-            State: StreamState
-            /// The stream's outbound flow-control window.
-            OutboundWindow: FlowControlWindow
-            /// The remaining flow-control credit granted to the remote endpoint for this stream.
-            InboundWindow: int
-            /// The number of request-body bytes remaining according to the content-length header, if present.
-            RemainingContent: uint64 voption
-        }
-
-    /// Creates a new stream in idle state.
-    static member Idle sid =
-        { Id = sid
-          State = Idle
-          RemainingContent = ValueNone
-          OutboundWindow = FlowControlWindow.Default
-          InboundWindow = FlowControl.DefaultWindowSize }
-
-    /// Creates a new stream in closed state.
-    static member Closed sid =
-        { Id = sid
-          State = Closed
-          RemainingContent = ValueNone
-          OutboundWindow = FlowControlWindow.Empty
-          InboundWindow = 0 }
-
-    /// Creates a new stream in open state.
-    static member Open sid =
-        { Id = sid
-          State = Open
-          RemainingContent = ValueNone
-          OutboundWindow = FlowControlWindow.Default
-          InboundWindow = FlowControl.DefaultWindowSize }
-
-    /// Creates a new stream in half-closed state.
-    static member HalfClosedRemote sid =
-        { Id = sid
-          State = HalfClosedRemote
-          RemainingContent = ValueNone
-          OutboundWindow = FlowControlWindow.Empty
-          InboundWindow = FlowControl.DefaultWindowSize }
-
-    /// Creates a new stream in locally half-closed state.
-    static member HalfClosedLocal sid =
-        { Id = sid
-          State = HalfClosedLocal
-          RemainingContent = ValueNone
-          OutboundWindow = FlowControlWindow.Default
-          InboundWindow = FlowControl.DefaultWindowSize }
-
-    member this.DisplayText = $"{{ Id = #{this.Id}; State = {this.State} }}"
-
-    override this.ToString() = this.DisplayText
-
-    interface H2Stream IEquatable with
-        member this.Equals(other: H2Stream) : bool =
-            this.Id = other.Id
-            && this.State = other.State
-            && this.InboundWindow = other.InboundWindow
-            && this.RemainingContent = other.RemainingContent
-
-    override this.Equals(obj: obj) =
-        match obj with
-        | :? H2Stream as other -> (this :> H2Stream IEquatable).Equals(other)
-        | _ -> false
-
-    override this.GetHashCode() =
-        hash (this.Id, this.State, this.InboundWindow, this.RemainingContent)
-
-module H2Stream =
-
-    let inline consumeInboundWindow (amount: uint32) (h2s: H2Stream) =
-        if int64 amount > int64 h2s.InboundWindow then
-            Error ErrorCode.FLOW_CONTROL_ERROR
-        else
-            Ok { h2s with InboundWindow = h2s.InboundWindow - int amount }
-
-    let inline consumeContentWindow (size: uint64) (h2s: H2Stream) =
-        match h2s.RemainingContent with
-        | ValueSome budget when budget < size -> Error ErrorCode.PROTOCOL_ERROR
-        | ValueSome budget -> Ok { h2s with RemainingContent = ValueSome(budget - size) }
-        | ValueNone -> Ok h2s
-
-
-/// Represents a connection to a single HTTP/2 client.
-[<Struct; CustomEquality; NoComparison>]
-type ConnectionState =
-    internal
-        {
-            /// Lowest possible identifier for the next active stream.
-            /// Incremented by 2 after each new stream is opened to enforce stream multiplexing ordering.
-            NextStreamId: StreamId
-            /// Identifier of the last stream to be processed before shutting down the connection.
-            /// Set when a GOAWAY frame is received; streams with IDs greater than this are refused.
-            LastStreamId: StreamId voption
-            /// Active streams keyed by stream ID.
-            /// Contains streams in states other than IDLE and CLOSED.
-            ActiveStreams: Map<StreamId, H2Stream>
-            /// Sorted, disjoint intervals of stream IDs that have ever been opened on this connection.
-            /// Used to distinguish never-opened streams (PROTOCOL_ERROR) from closed streams (STREAM_CLOSED)
-            OpenedStreams: StreamId range list
-            /// HPack dynamic table state for header compression and decompression.
-            HPackTable: DynamicTable
-            /// Incomplete header or trailer fields awaiting a CONTINUATION frame.
-            PendingFields: PendingFields voption
-            /// Connection-level flow control window governing the total DATA bytes accepted across all streams.
-            OutboundWindow: FlowControlWindow
-            /// The remaining connection-level flow-control credit granted to the remote endpoint.
-            InboundWindow: int
-            /// Initial flow control window size for newly opened streams.
-            /// Updated via <see cref="SettingType.INITIAL_WINDOW_SIZE"/> SETTINGS frames.
-            /// When changed, the delta is applied to all existing active streams per RFC 9113 §6.9.2.
-            InitialWindowSize: int
-        }
-
-    interface ConnectionState IEquatable with
-        member this.Equals(other: ConnectionState) =
-            this.NextStreamId = other.NextStreamId
-            && this.LastStreamId = other.LastStreamId
-            && this.InboundWindow = other.InboundWindow
-            && this.ActiveStreams = other.ActiveStreams
-            && this.OpenedStreams = other.OpenedStreams
-            && this.HPackTable = other.HPackTable
-            && this.PendingFields = other.PendingFields
-            && this.InitialWindowSize = other.InitialWindowSize
-
-
-module ConnectionState =
-
-    let inline internal withPendingFields kind streamId buffer (conn: ConnectionState) =
-        { conn with
-            PendingFields = ValueSome { StreamId = streamId; Buffer = buffer; Kind = kind } }
-
-    let internal withPendingHeader streamId buffer =
-        withPendingFields Header streamId buffer
-
-    let internal withPendingTrailer streamId buffer =
-        withPendingFields Trailer streamId buffer
-
-    let inline internal updateStream (h2s: H2Stream) (conn: ConnectionState) =
-        if h2s.State = Closed then
-            { conn with ActiveStreams = conn.ActiveStreams |> Map.remove h2s.Id }
-        else
-            { conn with ActiveStreams = conn.ActiveStreams |> Map.add h2s.Id h2s }
-
-    let inline internal consumeInboundWindow size (conn: ConnectionState) =
-        { conn with InboundWindow = conn.InboundWindow - int size }
 
 
 [<Struct>]
@@ -267,23 +94,6 @@ module ServerConnection =
             { conn with ActiveStreams = conn.ActiveStreams.Remove h2s.Id }
             |> Transition.streamErrorWithData errorCode h2s.Id data
 
-    /// Updates the stream and connection state when the remote side finishes sending.
-    /// Returns ErrorCode.PROTOCOL_ERROR if the remote side ends the stream while its content-length budget is nonzero.
-    let inline private closeRemoteStream (fh: FrameHeader) (h2s: H2Stream) : Result<H2Stream, ErrorCode> =
-        let isLastFrame =
-            h2s.State.IsHalfClosedRemote
-            || h2s.State.IsClosed
-            || FrameHeader.hasFlag END_STREAM fh
-
-        let budget = h2s.RemainingContent |> ValueOption.defaultValue 0UL
-
-        match struct (isLastFrame, budget, h2s.State) with
-        | true, 0UL, Closed -> Ok h2s
-        | true, 0UL, HalfClosedLocal -> Ok { h2s with State = Closed }
-        | true, 0UL, _ -> Ok { h2s with State = HalfClosedRemote }
-        | true, _, _ -> Error(ErrorCode.PROTOCOL_ERROR)
-        | _ -> Ok h2s
-
     let decodeFieldsFrame
         (kind: FieldKind)
         (fh: FrameHeader)
@@ -324,7 +134,7 @@ module ServerConnection =
                     let h2s' = { h2s with RemainingContent = budget }
                     let conn' = { conn with HPackTable = table; PendingFields = ValueNone }
 
-                    match closeRemoteStream fh h2s' with
+                    match H2Stream.closeRemoteStream fh h2s' with
                     | Ok str -> conn' |> ConnectionState.updateStream str |> Transition.fields kind str fields
                     | Error code -> resetStream code h2s' conn'
                 | Error _ -> resetStream ErrorCode.PROTOCOL_ERROR h2s conn
@@ -453,7 +263,7 @@ module ServerConnection =
         let streamTransition =
             H2Stream.consumeInboundWindow fh.Length h2s
             |> Result.bind (H2Stream.consumeContentWindow body.Data.Size)
-            |> Result.bind (closeRemoteStream fh)
+            |> Result.bind (H2Stream.closeRemoteStream fh)
 
         match streamTransition with
         | Ok h2s' -> conn |> ConnectionState.updateStream h2s' |> Transition.content body.Data h2s'
@@ -517,7 +327,7 @@ module ServerConnection =
         | ValueNone, (Idle | Open), Headers _ when isRefused sid conn -> Transition.streamRefused sid conn //TODO: update HPACK table
         | ValueNone, Idle, Headers body -> openStream frame.Header body conn
         | ValueNone, (Open | HalfClosedLocal), Headers body when Frame.hasFlag HeadersFlags.END_STREAM frame -> // trailers
-            match closeRemoteStream frame.Header str with
+            match H2Stream.closeRemoteStream frame.Header str with
             | Error code -> resetStream code str conn
             | Ok str' ->
                 conn
@@ -531,14 +341,3 @@ module ServerConnection =
         | ValueSome ph, (Open | HalfClosedRemote | HalfClosedLocal | Closed), Continuation body when ph.StreamId = sid ->
             decodeFieldsFrame ph.Kind frame.Header body.FieldFragment str conn
         | _ -> protocolError conn
-
-    let Empty =
-        { NextStreamId = 1u
-          LastStreamId = ValueNone
-          ActiveStreams = Map.empty
-          OpenedStreams = List.empty
-          PendingFields = ValueNone
-          HPackTable = Table.empty
-          OutboundWindow = FlowControlWindow.Default
-          InboundWindow = FlowControl.DefaultWindowSize
-          InitialWindowSize = FlowControl.DefaultWindowSize }

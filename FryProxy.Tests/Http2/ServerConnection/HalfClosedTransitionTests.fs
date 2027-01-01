@@ -13,7 +13,7 @@ open FsUnitTyped
 open NUnit.Framework
 
 let createHalfClosedCnx h2s =
-    { ServerConnection.Empty with
+    { ConnectionState.Empty with
         NextStreamId = h2s.Id + 2u
         ActiveStreams = Map.ofList [ (1u, h2s) ]
         OpenedStreams = [ (h2s.Id, h2s.Id) ] }
@@ -169,7 +169,7 @@ let testLocalEndClosesRemoteHalfClosedStream () =
 [<Test>]
 let testLocalEndDoesNotCloseOpenRequest () =
     let cnx =
-        { ServerConnection.Empty with
+        { ConnectionState.Empty with
             NextStreamId = 3u
             ActiveStreams = Map.ofList [ 1u, H2Stream.Open 1u ] }
 

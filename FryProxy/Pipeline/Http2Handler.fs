@@ -35,7 +35,7 @@ let transitionConnectionState closedStreams conn frame =
 
 
 let tryParseConnectionFrame transition state : ConnectionStateTransition voption Parser =
-    let cnx = state |> ValueOption.defaultValue ServerConnection.Empty
+    let cnx = state |> ValueOption.defaultValue ConnectionState.Empty
 
     Parse.frame maxFrameSize |> Parser.map (fun f -> ValueSome(transition cnx f))
 

@@ -19,7 +19,7 @@ let private closedStreams streamIds =
 
 [<Test>]
 let ``ignores unsupported frames`` () =
-    let state = ServerConnection.Empty
+    let state = ConnectionState.Empty
     let transition = transitionConnectionState <| closedStreams []
     let data = ReadOnlyMemory([| 1uy; 2uy; 3uy; 4uy; 5uy; 6uy; 7uy; 8uy |])
 
@@ -41,7 +41,7 @@ let ``closes local and remote streams`` () =
     let transition = transitionConnectionState <| closedStreams [ 1u; 3u; 1u; 9u ]
 
     let state0 =
-        { ServerConnection.Empty with
+        { ConnectionState.Empty with
             NextStreamId = 5u
             ActiveStreams = Map.ofList [ 1u, H2Stream.Open 1u; 3u, H2Stream.Open 3u ]
             OpenedStreams = [ (1u, 3u) ] }

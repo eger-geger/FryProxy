@@ -14,13 +14,13 @@ let pingBody = ReadOnlyMemory(Array.zeroCreate 8)
 
 let transitionTestCases =
     let connWithOpenStream =
-        { ServerConnection.Empty with
+        { ConnectionState.Empty with
             NextStreamId = 3u
             ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
 
     let connWithClosedStream =
-        { ServerConnection.Empty with
+        { ConnectionState.Empty with
             NextStreamId = 3u
             ActiveStreams = Map.ofList [ (1u, H2Stream.HalfClosedRemote 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
@@ -40,7 +40,7 @@ let transitionTestCases =
           Setting.maxConcurrentStreams 100u ]
 
     let protocolError =
-        Transition.connectionError ErrorCode.PROTOCOL_ERROR ServerConnection.Empty
+        Transition.connectionError ErrorCode.PROTOCOL_ERROR ConnectionState.Empty
 
     let tc name (frame: Frame) transition =
         TestCaseData(frame).Returns(transition).SetName(name)
@@ -52,15 +52,15 @@ let transitionTestCases =
 
       tc "empty ping frame"
       <| (Frame.ping ReadOnlyMemory.Empty)
-      <| Transition.connectionError ErrorCode.FRAME_SIZE_ERROR ServerConnection.Empty
+      <| Transition.connectionError ErrorCode.FRAME_SIZE_ERROR ConnectionState.Empty
 
       tc "ping frame too long"
       <| (Frame.ping (ReadOnlyMemory(Array.zeroCreate 9)))
-      <| Transition.connectionError ErrorCode.FRAME_SIZE_ERROR ServerConnection.Empty
+      <| Transition.connectionError ErrorCode.FRAME_SIZE_ERROR ConnectionState.Empty
 
-      tc "ping request" (Frame.ping pingBody) (Transition.ping pingBody ServerConnection.Empty)
+      tc "ping request" (Frame.ping pingBody) (Transition.ping pingBody ConnectionState.Empty)
       tc "invalid ping stream Id" { Frame.ping pingBody with Header.StreamId = 1u } protocolError
-      tc "ping ack" (Frame.ping pingBody |> Frame.withFlags PingFlags.ACK) (Transition.pending ServerConnection.Empty)
+      tc "ping ack" (Frame.ping pingBody |> Frame.withFlags PingFlags.ACK) (Transition.pending ConnectionState.Empty)
 
       tc "settings frame with non-zero stream Id"
       <| { Frame.settings List.Empty with Header.StreamId = 1u }
@@ -68,31 +68,31 @@ let transitionTestCases =
 
       tc "settings ack"
       <| (Frame.settings List.Empty |> Frame.withFlags SettingsFlags.ACK)
-      <| Transition.settingsAck ServerConnection.Empty
+      <| Transition.settingsAck ConnectionState.Empty
 
       tc "settings ack with non-empty settings list"
       <| (Frame.settings settingsList |> Frame.withFlags SettingsFlags.ACK)
-      <| Transition.connectionError ErrorCode.FRAME_SIZE_ERROR ServerConnection.Empty
+      <| Transition.connectionError ErrorCode.FRAME_SIZE_ERROR ConnectionState.Empty
 
       tc "client settings request" (Frame.settings settingsList)
-      <| Transition.clientSettings settingsList ServerConnection.Empty
+      <| Transition.clientSettings settingsList ConnectionState.Empty
 
       tc "settings INITIAL_WINDOW_SIZE valid value"
       <| Frame.settings [ Setting.initialWindowSize 32768u ]
-      <| struct ({ ServerConnection.Empty with InitialWindowSize = 32768 },
+      <| struct ({ ConnectionState.Empty with InitialWindowSize = 32768 },
                  ClientSettings [ Setting.initialWindowSize 32768u ])
 
       tc "settings INITIAL_WINDOW_SIZE exceeds max window size"
       <| Frame.settings [ Setting.initialWindowSize (uint32 (Int32.MaxValue + 1)) ]
-      <| Transition.connectionError ErrorCode.FLOW_CONTROL_ERROR ServerConnection.Empty
+      <| Transition.connectionError ErrorCode.FLOW_CONTROL_ERROR ConnectionState.Empty
 
       tc "settings ENABLE_PUSH = 0"
       <| Frame.settings [ Setting.enablePush 0u ]
-      <| Transition.clientSettings [ Setting.enablePush 0u ] ServerConnection.Empty
+      <| Transition.clientSettings [ Setting.enablePush 0u ] ConnectionState.Empty
 
       tc "settings ENABLE_PUSH = 1"
       <| Frame.settings [ Setting.enablePush 1u ]
-      <| Transition.clientSettings [ Setting.enablePush 1u ] ServerConnection.Empty
+      <| Transition.clientSettings [ Setting.enablePush 1u ] ConnectionState.Empty
 
       tc "settings ENABLE_PUSH = 2 is protocol error"
       <| Frame.settings [ Setting.enablePush 2u ]
@@ -108,11 +108,11 @@ let transitionTestCases =
 
       tc "settings MAX_FRAME_SIZE at minimum (16384)"
       <| Frame.settings [ Setting.maxFrameSize 16384u ]
-      <| Transition.clientSettings [ Setting.maxFrameSize 16384u ] ServerConnection.Empty
+      <| Transition.clientSettings [ Setting.maxFrameSize 16384u ] ConnectionState.Empty
 
       tc "settings MAX_FRAME_SIZE at maximum (16777215)"
       <| Frame.settings [ Setting.maxFrameSize 16777215u ]
-      <| Transition.clientSettings [ Setting.maxFrameSize 16777215u ] ServerConnection.Empty
+      <| Transition.clientSettings [ Setting.maxFrameSize 16777215u ] ConnectionState.Empty
 
       tc "settings MAX_FRAME_SIZE above maximum (16777216)"
       <| Frame.settings [ Setting.maxFrameSize 16777216u ]
@@ -120,15 +120,15 @@ let transitionTestCases =
 
       tc "settings INITIAL_WINDOW_SIZE = 1"
       <| Frame.settings [ Setting.initialWindowSize 1u ]
-      <| struct ({ ServerConnection.Empty with InitialWindowSize = 1 }, ClientSettings [ Setting.initialWindowSize 1u ])
+      <| struct ({ ConnectionState.Empty with InitialWindowSize = 1 }, ClientSettings [ Setting.initialWindowSize 1u ])
 
       tc "settings INITIAL_WINDOW_SIZE = 0"
       <| Frame.settings [ Setting.initialWindowSize 0u ]
-      <| struct ({ ServerConnection.Empty with InitialWindowSize = 0 }, ClientSettings [ Setting.initialWindowSize 0u ])
+      <| struct ({ ConnectionState.Empty with InitialWindowSize = 0 }, ClientSettings [ Setting.initialWindowSize 0u ])
 
       tc "settings INITIAL_WINDOW_SIZE = MaxValue"
       <| Frame.settings [ Setting.initialWindowSize (uint32 Int32.MaxValue) ]
-      <| struct ({ ServerConnection.Empty with InitialWindowSize = Int32.MaxValue },
+      <| struct ({ ConnectionState.Empty with InitialWindowSize = Int32.MaxValue },
                  ClientSettings [ Setting.initialWindowSize (uint32 Int32.MaxValue) ])
 
       tc "connection window update with zero window size"
@@ -139,14 +139,14 @@ let transitionTestCases =
 
       tc "go away"
       <| Frame.goAway 1u ErrorCode.NO_ERROR
-      <| Transition.pending { ServerConnection.Empty with LastStreamId = ValueSome 1u }
+      <| Transition.pending { ConnectionState.Empty with LastStreamId = ValueSome 1u }
 
       tc "go away non-zero stream Id"
       <| { Frame.goAway 1u ErrorCode.NO_ERROR with Header.StreamId = 1u }
       <| protocolError
 
       tc "go away with error" (Frame.goAway 1u ErrorCode.COMPRESSION_ERROR)
-      <| Transition.close ErrorCode.COMPRESSION_ERROR ServerConnection.Empty
+      <| Transition.close ErrorCode.COMPRESSION_ERROR ConnectionState.Empty
 
       tc "empty headers frame" (Frame.headers 1u ReadOnlyMemory.Empty)
       <| (connWithOpenStream
@@ -176,7 +176,7 @@ let transitionTestCases =
 
       tc "priority frame on stream id 0" (Frame.priority 0u) protocolError
       tc "priority frame on even stream id" (Frame.priority 2u) protocolError
-      tc "empty priority frame" (Frame.priority 1u) (Transition.pending ServerConnection.Empty)
+      tc "empty priority frame" (Frame.priority 1u) (Transition.pending ConnectionState.Empty)
 
       tc "even stream id headers frame" (Frame.headers 2u ReadOnlyMemory.Empty) protocolError
 
@@ -184,4 +184,4 @@ let transitionTestCases =
 
 [<TestCaseSource(nameof transitionTestCases)>]
 let testTransition frame =
-    frame |> ServerConnection.transition ServerConnection.Empty
+    frame |> ServerConnection.transition ConnectionState.Empty

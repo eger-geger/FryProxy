@@ -21,7 +21,7 @@ let openingHeaderBytes, openingTable =
     |> Table.encodeRawFieldsMem zeroTable
 
 let createOpenCnx () =
-    let zeroCnx = { ServerConnection.Empty with HPackTable = zeroTable }
+    let zeroCnx = { ConnectionState.Empty with HPackTable = zeroTable }
 
     let cnx =
         Frame.headers 1u openingHeaderBytes

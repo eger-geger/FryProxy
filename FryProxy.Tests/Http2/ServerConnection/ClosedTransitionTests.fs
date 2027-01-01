@@ -6,7 +6,7 @@ open FryProxy.Http2.Frames
 open FryProxy.IO
 open NUnit.Framework
 
-let closedCnx = { ServerConnection.Empty with NextStreamId = 9u }
+let closedCnx = { ConnectionState.Empty with NextStreamId = 9u }
 
 let openedCnx = { closedCnx with OpenedStreams = [ (1u, 1u) ] }
 

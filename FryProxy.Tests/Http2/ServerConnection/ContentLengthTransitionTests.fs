@@ -13,7 +13,7 @@ open FsUnit
 open NUnit.Framework
 
 let private zeroTable = { Table.empty with Capacity = 0u }
-let private emptyConn = { ServerConnection.Empty with HPackTable = zeroTable }
+let private emptyConn = { ConnectionState.Empty with HPackTable = zeroTable }
 
 let private streamError sid code =
     StreamError(sid, code, EmptyByteSource.Instance)

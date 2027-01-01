@@ -39,6 +39,46 @@ let ``consumes content-length budget`` (size: uint64) (remaining: uint64 voption
     H2Stream.consumeContentWindow size { H2Stream.Open 1u with RemainingContent = remaining }
     |> Result.map _.RemainingContent
 
+let private closeRemoteStreamCases =
+    let header endStream =
+        { Length = 0u
+          Type = FrameType.HEADERS
+          Flags = if endStream then FrameFlags.END_STREAM else 0uy
+          StreamId = 1u }
+
+    let tc name endStream (stream: H2Stream) (expected: Result<H2Stream, ErrorCode>) =
+        TestCaseData(header endStream, stream, ExpectedResult = expected).SetName(name)
+
+    let openStream = H2Stream.Open 1u
+
+    [ tc "non-final frame preserves stream and remaining content" false
+      <| { openStream with RemainingContent = ValueSome 4UL }
+      <| Ok { openStream with RemainingContent = ValueSome 4UL }
+
+      tc "final frame rejects nonzero content budget" true
+      <| { openStream with RemainingContent = ValueSome 1UL }
+      <| Error ErrorCode.PROTOCOL_ERROR
+
+      tc "final frame with zero content budget half-closes remote side" true
+      <| { openStream with RemainingContent = ValueSome 0UL }
+      <| Ok { openStream with State = HalfClosedRemote; RemainingContent = ValueSome 0UL }
+
+      tc "final frame without content budget half-closes remote side" true openStream
+      <| Ok { openStream with State = HalfClosedRemote }
+
+      tc "final frame closes locally half-closed stream" true (H2Stream.HalfClosedLocal 1u)
+      <| Ok { H2Stream.HalfClosedLocal 1u with State = Closed }
+
+      tc "already closed stream remains closed" false (H2Stream.Closed 1u) (Ok(H2Stream.Closed 1u))
+
+      tc "already remote-closed stream rejects remaining content" false
+      <| { H2Stream.HalfClosedRemote 1u with RemainingContent = ValueSome 1UL }
+      <| Error ErrorCode.PROTOCOL_ERROR ]
+
+[<TestCaseSource(nameof closeRemoteStreamCases)>]
+let ``closes remote stream`` (header: FrameHeader) (stream: H2Stream) =
+    H2Stream.closeRemoteStream header stream
+
 let private streamEqualityCases =
     let tc name (expected: bool) (left: H2Stream) (right: H2Stream) =
         TestCaseData(expected, left, right).SetName(name)

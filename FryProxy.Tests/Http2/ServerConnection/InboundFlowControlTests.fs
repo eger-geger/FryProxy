@@ -15,7 +15,7 @@ let private connection connectionWindow streamWindows =
         |> List.map (fun s -> s.Id, s)
         |> Map.ofList
 
-    { ServerConnection.Empty with
+    { ConnectionState.Empty with
         NextStreamId = uint32 (streamWindows.Length * 2 + 1)
         ActiveStreams = activeStreams
         InboundWindow = connectionWindow }
@@ -144,7 +144,7 @@ let private contentLengthTransitionCases =
         { H2Stream.Open 1u with InboundWindow = 10; RemainingContent = ValueSome 1UL }
 
     let conn1 =
-        { ServerConnection.Empty with
+        { ConnectionState.Empty with
             NextStreamId = 3u
             InboundWindow = 10
             ActiveStreams = Map.ofList [ 1u, stream ] }
@@ -161,7 +161,7 @@ let private refusedDataTransitionCases =
     let frame = dataFrame 1u data 1 false
 
     let conn =
-        { ServerConnection.Empty with
+        { ConnectionState.Empty with
             LastStreamId = ValueSome 0u
             InboundWindow = 5 }
     let connWithInsufficientCredit = { conn with InboundWindow = 4 }
@@ -215,10 +215,10 @@ let private protocolErrorTransitionCases =
       <| (connection 2 [ 2 ] |> ConnectionState.withPendingHeader 1u SizedBuffer.Empty)
 
       tc "idle stream: protocol error" ErrorCode.PROTOCOL_ERROR
-      <| { ServerConnection.Empty with InboundWindow = 5 }
+      <| { ConnectionState.Empty with InboundWindow = 5 }
 
       tc "idle stream: flow-control error" ErrorCode.FLOW_CONTROL_ERROR
-      <| { ServerConnection.Empty with InboundWindow = 2 } ]
+      <| { ConnectionState.Empty with InboundWindow = 2 } ]
 
 [<TestCaseSource(nameof protocolErrorTransitionCases)>]
 let testProtocolErrorTransition (conn: ConnectionState) (frame: Frame) = ServerConnection.transition conn frame

@@ -7,7 +7,7 @@ open FryProxy.Http2.Frames
 open NUnit.Framework
 
 let shuttingDownCnx =
-    { ServerConnection.Empty with
+    { ConnectionState.Empty with
         LastStreamId = ValueSome 9u
         NextStreamId = 13u
         ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u); (11u, H2Stream.Open 11u) ]
