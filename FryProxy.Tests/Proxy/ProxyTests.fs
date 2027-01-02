@@ -289,7 +289,8 @@ let testBadRequest (request: RequestMessage) ct =
         let! content = MessageBody.read resp.Body
         do! TestContext.Error.WriteAsync(Encoding.ASCII.GetString(content.Span))
 
-        resp.ResponseHead.StatusLine.Code |> should equal (uint16 HttpStatusCode.BadRequest)
+        resp.ResponseHead.StatusLine.Code
+        |> should equal (uint16 HttpStatusCode.BadRequest)
     }
 
 let invalidResponses () =
@@ -335,7 +336,8 @@ let testBadGateway (response: string) ct =
         let! content = MessageBody.read resp.Body
         do! TestContext.Out.WriteAsync(Encoding.ASCII.GetString(content.Span))
 
-        resp.ResponseHead.StatusLine.Code |> should equal (uint16 HttpStatusCode.BadGateway)
+        resp.ResponseHead.StatusLine.Code
+        |> should equal (uint16 HttpStatusCode.BadGateway)
     }
 
 [<Test>]
@@ -397,10 +399,7 @@ let testHttp2ProxyLargePost (ct: CancellationToken) =
 
     assertEquivalentResponse (makeViaHeader opaqueProxy) (opaqueProxyHttp2Client.Value, request)
 
-
-
 // h2spec conformance tests grouped by protocol area
-
 [<Explicit; Category("h2spec"); Parallelizable(ParallelScope.None); CancelAfter(300_000)>]
 [<TestCase("generic"); TestCase("hpack"); TestCase("http2")>]
 let h2spec (group: string, ct: CancellationToken) = runH2SpecGroup ct group
