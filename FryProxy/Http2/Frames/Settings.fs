@@ -67,8 +67,8 @@ module Setting =
 
     /// Creates an INITIAL_WINDOW_SIZE setting. Indicates the sender's initial window size
     /// (in octets) for stream-level flow control. Values above 2^31-1 are a FLOW_CONTROL_ERROR.
-    let inline initialWindowSize (value: uint32) =
-        { Type = SettingType.INITIAL_WINDOW_SIZE; Value = value }
+    let inline initialWindowSize value =
+        { Type = SettingType.INITIAL_WINDOW_SIZE; Value = uint32 value }
 
     /// Creates a MAX_FRAME_SIZE setting. Indicates the size of the largest frame payload
     /// (in octets) that the sender is willing to receive. Must be between 16384 and 16777215.

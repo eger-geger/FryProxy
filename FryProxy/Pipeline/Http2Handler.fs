@@ -134,9 +134,9 @@ let private executePipelineCore
         // Send initial server SETTINGS frame per RFC 9113
         let initialSettings =
             Frame.settings
-                [ Setting.headerTableSize Table.InitialSize
-                  Setting.maxFrameSize maxFrameSize
-                  Setting.initialWindowSize (uint32 FlowControl.DefaultWindowSize) ]
+                [ Setting.maxFrameSize maxFrameSize
+                  Setting.headerTableSize Table.InitialSize
+                  Setting.initialWindowSize FlowControl.DefaultWindowSize ]
 
         do! responses.Writer.WriteAsync(OutboundMessage.Frame initialSettings)
 
