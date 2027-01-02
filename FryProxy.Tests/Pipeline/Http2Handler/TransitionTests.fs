@@ -1,4 +1,4 @@
-module FryProxy.Tests.Pipeline.Http2.TransitionTests
+module FryProxy.Tests.Pipeline.Http2Handler.TransitionTests
 
 open System
 open System.Threading.Channels

@@ -1,4 +1,4 @@
-module FryProxy.Tests.Pipeline.Http2.RequestLineTests
+module FryProxy.Tests.Pipeline.Http2Handler.RequestLineTests
 
 #nowarn "3535" "3536"
 

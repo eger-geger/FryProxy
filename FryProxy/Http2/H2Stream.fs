@@ -34,7 +34,7 @@ type H2Stream =
           State = Closed
           RemainingContent = ValueNone
           OutboundWindow = FlowControlWindow.Empty
-          InboundWindow = 0 }
+          InboundWindow = FlowControl.DefaultWindowSize }
 
     /// Creates a new stream in open state.
     static member Open sid =
