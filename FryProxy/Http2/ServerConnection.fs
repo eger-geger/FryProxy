@@ -152,15 +152,6 @@ module ServerConnection =
         | Some h2s when h2s.State = HalfClosedRemote -> { conn with ActiveStreams = Map.remove sid conn.ActiveStreams }
         | _ -> conn
 
-    let (|ResettableState|_|) state =
-        match state with
-        | Open
-        | Closed
-        | Reserved
-        | HalfClosedRemote
-        | HalfClosedLocal -> true
-        | _ -> false
-
     let inline acknowledgeSettings (body: SettingsBody) =
         if List.isEmpty body.Settings then
             Transition.settingsAck
@@ -278,66 +269,75 @@ module ServerConnection =
     let inline private protocolError conn =
         Transition.connectionError ErrorCode.PROTOCOL_ERROR conn
 
-    /// HTTP/2 connection state machine: process an incoming frame and produce a state transition.
-    ///
-    /// Takes the current connection state and a parsed frame, then returns the updated state
-    /// along with a TransitionResult indicating any side effects (errors, messages, etc.).
-    let transition (conn: ConnectionState) (frame: Frame) =
+    let inline private transitionDuringHeaderBlock (pending: PendingFields) (conn: ConnectionState) (frame: Frame) =
         let sid = frame.Header.StreamId
         let str = findStream conn sid
 
-        match struct (conn.PendingFields, str.State, frame.Body) with
-        | ValueNone, _, GoAway _ when sid <> 0u -> protocolError conn
-        | ValueNone, _, GoAway body when body.ErrorCode = ErrorCode.NO_ERROR ->
-            { conn with LastStreamId = ValueSome body.Last } |> Transition.pending
-        | ValueNone, _, GoAway body -> Transition.close body.ErrorCode conn
-        | ValueNone, _, Ping _ when frame.Header.Length <> 8u ->
-            Transition.connectionError ErrorCode.FRAME_SIZE_ERROR conn
-        | ValueNone, _, Ping _ when sid <> 0u -> protocolError conn
-        | ValueNone, _, Ping _ when FrameHeader.hasFlag PingFlags.ACK frame.Header -> Transition.pending conn
-        | ValueNone, _, Ping body -> Transition.ping body.Data conn
-        | ValueNone, _, Settings _ when sid <> 0u -> protocolError conn
-        | ValueNone, _, Settings body when Frame.hasFlag SettingsFlags.ACK frame -> acknowledgeSettings body conn
-        | ValueNone, _, Settings body -> updateSettings body.Settings conn
-        | ValueNone, _, PushPromise _ -> protocolError conn
-        | ValueNone, _, WindowUpdate body when sid = 0u -> updateConnectionWindow body.Increment conn
-        | ValueNone, _, Extension body -> Transition.discard body.ExtensionData conn
+        match struct (str.State, frame.Body) with
+        | (Open | HalfClosedRemote | HalfClosedLocal | Closed), Continuation body when pending.StreamId = sid ->
+            decodeFieldsFrame pending.Kind frame.Header body.FieldFragment str conn
+        | _ -> protocolError conn
+
+    let inline private transitionOutsideHeaderBlock (conn: ConnectionState) (frame: Frame) =
+        let sid = frame.Header.StreamId
+        let str = findStream conn sid
+
+        match struct (str.State, frame.Body) with
+        | _, GoAway _ when sid <> 0u -> protocolError conn
+        | _, GoAway body when body.ErrorCode = ErrorCode.NO_ERROR ->
+            Transition.pending { conn with LastStreamId = ValueSome body.Last }
+        | _, GoAway body -> Transition.close body.ErrorCode conn
+        | _, Ping _ when frame.Header.Length <> 8u -> Transition.connectionError ErrorCode.FRAME_SIZE_ERROR conn
+        | _, Ping _ when sid <> 0u -> protocolError conn
+        | _, Ping _ when FrameHeader.hasFlag PingFlags.ACK frame.Header -> Transition.pending conn
+        | _, Ping body -> Transition.ping body.Data conn
+        | _, Settings _ when sid <> 0u -> protocolError conn
+        | _, Settings body when Frame.hasFlag SettingsFlags.ACK frame -> acknowledgeSettings body conn
+        | _, Settings body -> updateSettings body.Settings conn
+        | _, PushPromise _ -> protocolError conn
+        | _, WindowUpdate body when sid = 0u -> updateConnectionWindow body.Increment conn
+        | _, Extension body -> Transition.discard body.ExtensionData conn
         // All connection-scoped frames has been processed
-        | _, _, _ when sid % 2u = 0u -> protocolError conn
-        | ValueNone, _, Data _ when int64 frame.Header.Length > int64 conn.InboundWindow ->
+        | _ when sid % 2u = 0u -> protocolError conn
+        | _, Continuation _ -> protocolError conn
+        | _, Priority pb -> validatePriority frame.Header pb conn
+        | _, Data _ when int64 frame.Header.Length > int64 conn.InboundWindow ->
             Transition.connectionError ErrorCode.FLOW_CONTROL_ERROR conn
-        | ValueNone, Closed, Data body when RangeList.contains conn.OpenedStreams sid ->
+        | Closed, Data body when RangeList.contains conn.OpenedStreams sid ->
             ConnectionState.consumeInboundWindow frame.Header.Length conn
             |> Transition.streamErrorWithData ErrorCode.STREAM_CLOSED sid body.Data
-        | ValueNone, (Idle | Open | HalfClosedLocal), Data body when isRefused sid conn ->
+        | (Idle | Open | HalfClosedLocal), Data body when isRefused sid conn ->
             ConnectionState.consumeInboundWindow frame.Header.Length conn
             |> Transition.discard body.Data
-        | ValueNone, (Open | HalfClosedLocal), Data body ->
+        | (Open | HalfClosedLocal), Data body ->
             ConnectionState.consumeInboundWindow frame.Header.Length conn
             |> acceptData str frame.Header body
-        | ValueNone, HalfClosedRemote, Data body ->
+        | HalfClosedRemote, Data body ->
             ConnectionState.consumeInboundWindow frame.Header.Length conn
             |> resetStreamWithData ErrorCode.STREAM_CLOSED str body.Data
-        | ValueNone, _, Priority pb -> validatePriority frame.Header pb conn
-        | ValueNone, _, Continuation _ -> protocolError conn
-        | ValueNone, ResettableState, Reset _ -> closeStream str conn
-        | ValueNone, Closed, WindowUpdate _ -> Transition.pending conn
-        | ValueNone, Closed, _ when RangeList.contains conn.OpenedStreams sid ->
+        | (Open | Closed | Reserved | HalfClosedRemote | HalfClosedLocal), Reset _ -> closeStream str conn
+        | Closed, WindowUpdate _ -> Transition.pending conn
+        | Closed, _ when RangeList.contains conn.OpenedStreams sid ->
             Transition.connectionError ErrorCode.STREAM_CLOSED conn
-        | ValueNone, (Idle | Open), Headers _ when isRefused sid conn -> Transition.streamRefused sid conn //TODO: update HPACK table
-        | ValueNone, Idle, Headers body -> openStream frame.Header body conn
-        | ValueNone, (Open | HalfClosedLocal), Headers body when Frame.hasFlag HeadersFlags.END_STREAM frame -> // trailers
+        | (Idle | Open), Headers _ when isRefused sid conn -> Transition.streamRefused sid conn //TODO: update HPACK table
+        | Idle, Headers body -> openStream frame.Header body conn
+        | (Open | HalfClosedLocal), Headers body when Frame.hasFlag HeadersFlags.END_STREAM frame -> // trailers
             match HttpStream.closeRemote frame.Header str with
             | Error code -> resetStream code str conn
             | Ok str' ->
                 conn
                 |> ConnectionState.updateStream str'
                 |> decodeFieldsFrame Trailer frame.Header body.FieldFragment str'
-        | ValueNone, (Open | HalfClosedLocal), Headers _ -> resetStream ErrorCode.PROTOCOL_ERROR str conn
-        | ValueNone, (Open | HalfClosedRemote | HalfClosedLocal), WindowUpdate body ->
-            updateStreamWindow str body.Increment conn
-        | ValueNone, HalfClosedRemote, _ -> resetStream ErrorCode.STREAM_CLOSED str conn
-        | ValueNone, HalfClosedLocal, _ -> resetStream ErrorCode.STREAM_CLOSED str conn
-        | ValueSome ph, (Open | HalfClosedRemote | HalfClosedLocal | Closed), Continuation body when ph.StreamId = sid ->
-            decodeFieldsFrame ph.Kind frame.Header body.FieldFragment str conn
+        | (Open | HalfClosedLocal), Headers _ -> resetStream ErrorCode.PROTOCOL_ERROR str conn
+        | (Open | HalfClosedRemote | HalfClosedLocal), WindowUpdate body -> updateStreamWindow str body.Increment conn
+        | (HalfClosedRemote | HalfClosedLocal), _ -> resetStream ErrorCode.STREAM_CLOSED str conn
         | _ -> protocolError conn
+
+    /// HTTP/2 connection state machine: process an incoming frame and produce a state transition.
+    ///
+    /// Takes the current connection state and a parsed frame, then returns the updated state
+    /// along with a TransitionResult indicating any side effects (errors, messages, etc.).
+    let transition (conn: ConnectionState) (frame: Frame) =
+        match conn.PendingFields with
+        | ValueSome pending -> transitionDuringHeaderBlock pending conn frame
+        | ValueNone -> transitionOutsideHeaderBlock conn frame
