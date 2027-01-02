@@ -16,13 +16,13 @@ let transitionTestCases =
     let connWithOpenStream =
         { ConnectionState.Empty with
             NextStreamId = 3u
-            ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u) ]
+            ActiveStreams = Map.ofList [ (1u, HttpStream.Open 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
 
     let connWithClosedStream =
         { ConnectionState.Empty with
             NextStreamId = 3u
-            ActiveStreams = Map.ofList [ (1u, H2Stream.HalfClosedRemote 1u) ]
+            ActiveStreams = Map.ofList [ (1u, HttpStream.HalfClosedRemote 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
 
     let fields =
@@ -166,13 +166,13 @@ let transitionTestCases =
       tc "complete headers frame"
       <| (Frame.headers 1u fieldBlock |> Frame.withFlags HeadersFlags.END_HEADERS)
       <| ({ connWithOpenStream with PendingFields = ValueNone; HPackTable = table }
-          |> Transition.headerFields (H2Stream.Open 1u) fields)
+          |> Transition.headerFields (HttpStream.Open 1u) fields)
 
       tc "complete headers frame closing stream"
       <| (Frame.headers 1u fieldBlock
           |> Frame.withFlags (HeadersFlags.END_HEADERS ||| HeadersFlags.END_STREAM))
       <| ({ connWithClosedStream with PendingFields = ValueNone; HPackTable = table }
-          |> Transition.headerFields (H2Stream.HalfClosedRemote 1u) fields)
+          |> Transition.headerFields (HttpStream.HalfClosedRemote 1u) fields)
 
       tc "priority frame on stream id 0" (Frame.priority 0u) protocolError
       tc "priority frame on even stream id" (Frame.priority 2u) protocolError

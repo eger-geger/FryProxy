@@ -100,7 +100,7 @@ let testTransitionSucceeds () =
         { ConnectionState.Empty with
             NextStreamId = 3u
             HPackTable = table1
-            ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u) ]
+            ActiveStreams = Map.ofList [ (1u, HttpStream.Open 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
         |> ConnectionState.withPendingHeader 1u (SizedBuffer.From alphaBytes1)
 
@@ -109,7 +109,7 @@ let testTransitionSucceeds () =
     let cnx3 =
         { cnx2 with
             NextStreamId = 5u
-            ActiveStreams = cnx1.ActiveStreams.Add(3u, H2Stream.Open 3u)
+            ActiveStreams = cnx1.ActiveStreams.Add(3u, HttpStream.Open 3u)
             OpenedStreams = [ (1u, 3u) ] }
         |> ConnectionState.withPendingHeader 3u (SizedBuffer.From betaBytes)
 
@@ -124,7 +124,7 @@ let testTransitionSucceeds () =
     Frame.continuation 1u alphaBytes2
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition cnx1
-    |> shouldEqual (Transition.headerFields (H2Stream.Open 1u) (alphaFields1 @ alphaFields2) cnx2)
+    |> shouldEqual (Transition.headerFields (HttpStream.Open 1u) (alphaFields1 @ alphaFields2) cnx2)
 
     Frame.headers 3u betaBytes
     |> ServerConnection.transition cnx2
@@ -134,7 +134,7 @@ let testTransitionSucceeds () =
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition cnx3
     |> shouldEqual (
-        let stream3 = { H2Stream.Open 3u with RemainingContent = ValueSome 156UL }
+        let stream3 = { HttpStream.Open 3u with RemainingContent = ValueSome 156UL }
 
         Transition.headerFields stream3 betaFields
         <| { cnx3 with
@@ -158,13 +158,13 @@ let testReset () =
         { ConnectionState.Empty with
             NextStreamId = 3u
             HPackTable = table
-            ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u) ]
+            ActiveStreams = Map.ofList [ (1u, HttpStream.Open 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
 
     let cnx2 =
         { cnx1 with
             NextStreamId = 5u
-            ActiveStreams = cnx1.ActiveStreams.Add(3u, H2Stream.Open 3u)
+            ActiveStreams = cnx1.ActiveStreams.Add(3u, HttpStream.Open 3u)
             OpenedStreams = [ (1u, 3u) ] }
         |> ConnectionState.withPendingHeader 3u (SizedBuffer.From headerBytes)
 
@@ -174,7 +174,7 @@ let testReset () =
     Frame.headers 1u headerBytes
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition zeroCnx
-    |> shouldEqual (Transition.headerFields (H2Stream.Open 1u) fields cnx1)
+    |> shouldEqual (Transition.headerFields (HttpStream.Open 1u) fields cnx1)
 
     Frame.headers 3u headerBytes
     |> ServerConnection.transition cnx1
@@ -187,7 +187,7 @@ let testReset () =
     Frame.continuation 3u ReadOnlyMemory.Empty
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition cnx2
-    |> shouldEqual (Transition.headerFields (H2Stream.Open 3u) fields cnx3)
+    |> shouldEqual (Transition.headerFields (HttpStream.Open 3u) fields cnx3)
 
     Frame.reset 3u ErrorCode.CANCEL
     |> ServerConnection.transition cnx3
@@ -217,7 +217,7 @@ let testContinuationOnHalfClosedStream () =
     let cnx =
         { zeroCnx with
             NextStreamId = 3u
-            ActiveStreams = Map.ofList [ (1u, H2Stream.HalfClosedRemote 1u) ]
+            ActiveStreams = Map.ofList [ (1u, HttpStream.HalfClosedRemote 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
         |> ConnectionState.withPendingHeader 1u (SizedBuffer.From bytes1)
 
@@ -226,7 +226,7 @@ let testContinuationOnHalfClosedStream () =
     Frame.continuation 1u bytes2
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition cnx
-    |> shouldEqual (Transition.headerFields (H2Stream.HalfClosedRemote 1u) (fields1 @ fields2) expectedCnx)
+    |> shouldEqual (Transition.headerFields (HttpStream.HalfClosedRemote 1u) (fields1 @ fields2) expectedCnx)
 
 [<Test>]
 let testLocalEndDuringPendingTrailers () =
@@ -236,7 +236,7 @@ let testLocalEndDuringPendingTrailers () =
     let cnx =
         { zeroCnx with
             NextStreamId = 3u
-            ActiveStreams = Map.ofList [ 1u, H2Stream.Open 1u ]
+            ActiveStreams = Map.ofList [ 1u, HttpStream.Open 1u ]
             OpenedStreams = [ (1u, 1u) ] }
 
     let pending =
@@ -252,7 +252,7 @@ let testLocalEndDuringPendingTrailers () =
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition closing
     |> shouldEqual (
-        Transition.trailerFields (H2Stream.Closed 1u) fields
+        Transition.trailerFields (HttpStream.Closed 1u) fields
         <| { closing with PendingFields = ValueNone; HPackTable = table }
     )
 
@@ -281,7 +281,7 @@ let testMultipleContinuationsOnHalfClosedStream () =
     let cnx =
         { zeroCnx with
             NextStreamId = 3u
-            ActiveStreams = Map.ofList [ (1u, H2Stream.HalfClosedRemote 1u) ]
+            ActiveStreams = Map.ofList [ (1u, HttpStream.HalfClosedRemote 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
         |> ConnectionState.withPendingHeader 1u (SizedBuffer.From bytes1)
 
@@ -295,7 +295,7 @@ let testMultipleContinuationsOnHalfClosedStream () =
     Frame.continuation 1u bytes3
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition cnxAfterFirst
-    |> shouldEqual (Transition.headerFields (H2Stream.HalfClosedRemote 1u) (fields1 @ fields2 @ fields3) expectedCnx)
+    |> shouldEqual (Transition.headerFields (HttpStream.HalfClosedRemote 1u) (fields1 @ fields2 @ fields3) expectedCnx)
 
 // End-to-end test: HEADERS with END_STREAM but no END_HEADERS, then CONTINUATION completes
 [<Test>]
@@ -317,7 +317,7 @@ let testEndToEndContinuationOnHalfClosedStream () =
     let cnx1 =
         { zeroCnx with
             NextStreamId = 3u
-            ActiveStreams = Map.ofList [ (1u, H2Stream.HalfClosedRemote 1u) ]
+            ActiveStreams = Map.ofList [ (1u, HttpStream.HalfClosedRemote 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
         |> ConnectionState.withPendingHeader 1u (SizedBuffer.From bytes1)
 
@@ -332,7 +332,7 @@ let testEndToEndContinuationOnHalfClosedStream () =
     Frame.continuation 1u bytes2
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition cnx1
-    |> shouldEqual (Transition.headerFields (H2Stream.HalfClosedRemote 1u) (fields1 @ fields2) expectedCnx)
+    |> shouldEqual (Transition.headerFields (HttpStream.HalfClosedRemote 1u) (fields1 @ fields2) expectedCnx)
 
 // Test trailer fields split across HEADERS + CONTINUATION on an Open stream
 [<Test>]
@@ -359,12 +359,12 @@ let testTrailerContinuationOnOpenStream () =
         { zeroCnx with
             NextStreamId = 3u
             HPackTable = table1
-            ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u) ]
+            ActiveStreams = Map.ofList [ (1u, HttpStream.Open 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
 
     let halfClosedCnx =
         { openCnx with
-            ActiveStreams = Map.ofList [ (1u, H2Stream.HalfClosedRemote 1u) ] }
+            ActiveStreams = Map.ofList [ (1u, HttpStream.HalfClosedRemote 1u) ] }
         |> ConnectionState.withPendingTrailer 1u (SizedBuffer.From trailerBytes1)
 
     let expectedCnx =
@@ -380,7 +380,7 @@ let testTrailerContinuationOnOpenStream () =
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition halfClosedCnx
     |> should equal
-    <| Transition.trailerFields (H2Stream.HalfClosedRemote 1u) (trailerFields1 @ trailerFields2) expectedCnx
+    <| Transition.trailerFields (HttpStream.HalfClosedRemote 1u) (trailerFields1 @ trailerFields2) expectedCnx
 
 
 // Test multiple CONTINUATION frames for trailers on an Open stream
@@ -412,12 +412,12 @@ let testMultipleTrailerContinuationsOnOpenStream () =
         { zeroCnx with
             NextStreamId = 3u
             HPackTable = table1
-            ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u) ]
+            ActiveStreams = Map.ofList [ (1u, HttpStream.Open 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
 
     let halfClosedCnx =
         { openCnx with
-            ActiveStreams = Map.ofList [ (1u, H2Stream.HalfClosedRemote 1u) ] }
+            ActiveStreams = Map.ofList [ (1u, HttpStream.HalfClosedRemote 1u) ] }
         |> ConnectionState.withPendingTrailer 1u (SizedBuffer.From trailerBytes1)
 
     let expectedCnx =
@@ -440,7 +440,7 @@ let testMultipleTrailerContinuationsOnOpenStream () =
     |> ServerConnection.transition cnxAfterFirst
     |> should equal
     <| Transition.trailerFields
-        (H2Stream.HalfClosedRemote 1u)
+        (HttpStream.HalfClosedRemote 1u)
         (trailerFields1 @ trailerFields2 @ trailerFields3)
         expectedCnx
 
@@ -470,12 +470,12 @@ let testTrailerContinuationOnHalfClosedStream () =
         { zeroCnx with
             NextStreamId = 3u
             HPackTable = table1
-            ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u) ]
+            ActiveStreams = Map.ofList [ (1u, HttpStream.Open 1u) ]
             OpenedStreams = [ (1u, 1u) ] }
 
     let halfClosedCnx =
         { openCnx with
-            ActiveStreams = Map.ofList [ (1u, H2Stream.HalfClosedRemote 1u) ] }
+            ActiveStreams = Map.ofList [ (1u, HttpStream.HalfClosedRemote 1u) ] }
         |> ConnectionState.withPendingTrailer 1u (SizedBuffer.From trailerBytes1)
 
     let expectedCnx =
@@ -490,4 +490,4 @@ let testTrailerContinuationOnHalfClosedStream () =
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition halfClosedCnx
     |> should equal
-    <| Transition.trailerFields (H2Stream.HalfClosedRemote 1u) (trailerFields1 @ trailerFields2) expectedCnx
+    <| Transition.trailerFields (HttpStream.HalfClosedRemote 1u) (trailerFields1 @ trailerFields2) expectedCnx

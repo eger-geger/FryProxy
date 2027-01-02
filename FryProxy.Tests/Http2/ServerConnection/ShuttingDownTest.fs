@@ -10,7 +10,7 @@ let shuttingDownCnx =
     { ConnectionState.Empty with
         LastStreamId = ValueSome 9u
         NextStreamId = 13u
-        ActiveStreams = Map.ofList [ (1u, H2Stream.Open 1u); (11u, H2Stream.Open 11u) ]
+        ActiveStreams = Map.ofList [ (1u, HttpStream.Open 1u); (11u, HttpStream.Open 11u) ]
         OpenedStreams = [ (1u, 1u); (11u, 11u) ] }
 
 let transitionTestCases =
@@ -43,7 +43,7 @@ let transitionTestCases =
 
       tc "remaining data"
       <| Frame.emptyData 1u
-      <| Transition.content (MemoryByteSource()) (H2Stream.Open 1u) shuttingDownCnx
+      <| Transition.content (MemoryByteSource()) (HttpStream.Open 1u) shuttingDownCnx
 
       tc "remaining data on ignored stream"
       <| (Frame.emptyData 11u |> Frame.withFlags HeadersFlags.END_STREAM)

@@ -36,7 +36,7 @@ type ConnectionState =
             LastStreamId: StreamId voption
             /// Active streams keyed by stream ID.
             /// Contains streams in states other than IDLE and CLOSED.
-            ActiveStreams: Map<StreamId, H2Stream>
+            ActiveStreams: Map<StreamId, HttpStream>
             /// Sorted, disjoint intervals of stream IDs that have ever been opened on this connection.
             /// Used to distinguish never-opened streams (PROTOCOL_ERROR) from closed streams (STREAM_CLOSED)
             OpenedStreams: StreamId range list
@@ -89,7 +89,7 @@ module ConnectionState =
     let internal withPendingTrailer streamId buffer =
         withPendingFields Trailer streamId buffer
 
-    let inline internal updateStream (h2s: H2Stream) (conn: ConnectionState) =
+    let inline internal updateStream (h2s: HttpStream) (conn: ConnectionState) =
         if h2s.State = Closed then
             { conn with ActiveStreams = conn.ActiveStreams |> Map.remove h2s.Id }
         else

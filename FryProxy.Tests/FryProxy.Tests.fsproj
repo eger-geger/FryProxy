@@ -33,7 +33,7 @@
         <Compile Include="Extension\OptionTests.fs"/>
         <Compile Include="Extension\ListTests.fs" />
         <Compile Include="Extension\PipeReaderTests.fs" />
-        <Compile Include="Http2\ServerConnection\H2StreamTests.fs" />
+        <Compile Include="Http2\ServerConnection\HttpStreamTests.fs" />
         <Compile Include="Lib\RangeListTests.fs" />
         <Compile Include="Lib\DisposableStackTests.fs" />
         <Compile Include="IO\Echo.fs" />

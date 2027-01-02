@@ -11,7 +11,7 @@ open NUnit.Framework
 let private connection connectionWindow streamWindows =
     let activeStreams =
         streamWindows
-        |> List.mapi (fun i w -> { H2Stream.Open(uint32 (i * 2 + 1)) with InboundWindow = w })
+        |> List.mapi (fun i w -> { HttpStream.Open(uint32 (i * 2 + 1)) with InboundWindow = w })
         |> List.map (fun s -> s.Id, s)
         |> Map.ofList
 
@@ -102,7 +102,7 @@ let private halfClosedRemoteTransitionCases =
 
     let conn1 =
         { connection 5 [ 10 ] with
-            ActiveStreams = Map.ofList [ 1u, H2Stream.HalfClosedRemote 1u ] }
+            ActiveStreams = Map.ofList [ 1u, HttpStream.HalfClosedRemote 1u ] }
 
     let streamError =
         let conn2 = { conn1 with InboundWindow = 0; ActiveStreams = Map.empty }
@@ -141,7 +141,7 @@ let private settingsTransitionCases =
 
 let private contentLengthTransitionCases =
     let stream =
-        { H2Stream.Open 1u with InboundWindow = 10; RemainingContent = ValueSome 1UL }
+        { HttpStream.Open 1u with InboundWindow = 10; RemainingContent = ValueSome 1UL }
 
     let conn1 =
         { ConnectionState.Empty with

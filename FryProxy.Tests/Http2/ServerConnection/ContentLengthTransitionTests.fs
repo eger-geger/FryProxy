@@ -62,13 +62,13 @@ let ``accepts content-length matched by one final DATA frame`` () =
     let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
+    let s1 = { HttpStream.Open 1u with RemainingContent = ValueSome 8UL }
 
     trans1 |> should equal
     <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
 
     let s2 =
-        { H2Stream.Open 1u with
+        { HttpStream.Open 1u with
             State = HalfClosedRemote
             InboundWindow = FlowControl.DefaultWindowSize - 8
             RemainingContent = ValueSome 0UL }
@@ -81,13 +81,13 @@ let ``accepts content-length matched across multiple DATA frames`` () =
     let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
+    let s1 = { HttpStream.Open 1u with RemainingContent = ValueSome 8UL }
 
     trans1 |> should equal
     <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
 
     let s2 =
-        { H2Stream.Open 1u with
+        { HttpStream.Open 1u with
             InboundWindow = FlowControl.DefaultWindowSize - 4
             RemainingContent = ValueSome 4UL }
 
@@ -97,7 +97,7 @@ let ``accepts content-length matched across multiple DATA frames`` () =
     <| MessageBody(s2, MemoryByteSource(ReadOnlyMemory(Array.create 4 0uy)))
 
     let s3 =
-        { H2Stream.Open 1u with
+        { HttpStream.Open 1u with
             State = HalfClosedRemote
             InboundWindow = FlowControl.DefaultWindowSize - 8
             RemainingContent = ValueSome 0UL }
@@ -110,7 +110,7 @@ let ``rejects DATA payload longer than content-length`` () =
     let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
+    let s1 = { HttpStream.Open 1u with RemainingContent = ValueSome 8UL }
 
     trans1 |> should equal
     <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
@@ -123,7 +123,7 @@ let ``rejects final DATA frame that leaves content-length unsatisfied`` () =
     let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
+    let s1 = { HttpStream.Open 1u with RemainingContent = ValueSome 8UL }
 
     trans1 |> should equal
     <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
@@ -136,13 +136,13 @@ let ``accepts empty final DATA frame for zero content-length`` () =
     let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "0" ] false)
 
-    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 0UL }
+    let s1 = { HttpStream.Open 1u with RemainingContent = ValueSome 0UL }
 
     trans1 |> should equal
     <| HeaderFields(s1, requestFields [ "0" ] |> List.map FieldPack.Default)
 
     let s2 =
-        { H2Stream.Open 1u with
+        { HttpStream.Open 1u with
             State = HalfClosedRemote
             RemainingContent = ValueSome 0UL }
 
@@ -154,7 +154,7 @@ let ``accepts matching body when local side is half-closed`` () =
     let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
+    let s1 = { HttpStream.Open 1u with RemainingContent = ValueSome 8UL }
 
     trans1 |> should equal
     <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
@@ -163,7 +163,7 @@ let ``accepts matching body when local side is half-closed`` () =
         ConnectionState.updateStream { conn1.ActiveStreams[1u] with State = HalfClosedLocal } conn1
 
     let s2 =
-        { H2Stream.Open 1u with
+        { HttpStream.Open 1u with
             State = Closed
             InboundWindow = FlowControl.DefaultWindowSize - 8
             RemainingContent = ValueSome 0UL }
@@ -176,7 +176,7 @@ let ``rejects short body when local side is half-closed`` () =
     let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
+    let s1 = { HttpStream.Open 1u with RemainingContent = ValueSome 8UL }
 
     trans1 |> should equal
     <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
@@ -191,7 +191,7 @@ let ``rejects DATA after remote side has ended stream`` () =
     let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
+    let s1 = { HttpStream.Open 1u with RemainingContent = ValueSome 8UL }
 
     trans1 |> should equal
     <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
@@ -199,7 +199,7 @@ let ``rejects DATA after remote side has ended stream`` () =
     let struct (conn2, trans2) = ServerConnection.transition conn1 (dataFrame 8 true)
 
     let s2 =
-        { H2Stream.Open 1u with
+        { HttpStream.Open 1u with
             State = HalfClosedRemote
             InboundWindow = FlowControl.DefaultWindowSize - 8
             RemainingContent = ValueSome 0UL }
@@ -215,7 +215,7 @@ let ``reports STREAM_CLOSED for DATA on a closed stream while updating flow cont
     let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "8" ] false)
 
-    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 8UL }
+    let s1 = { HttpStream.Open 1u with RemainingContent = ValueSome 8UL }
 
     trans1 |> should equal
     <| HeaderFields(s1, requestFields [ "8" ] |> List.map FieldPack.Default)
@@ -229,7 +229,7 @@ let ``reports STREAM_CLOSED for DATA on a closed stream while updating flow cont
 [<Test>]
 let ``accepts zero content-length in HEADERS ending the stream`` () =
     let s1 =
-        { H2Stream.Open 1u with
+        { HttpStream.Open 1u with
             State = HalfClosedRemote
             RemainingContent = ValueSome 0UL }
 
@@ -308,7 +308,7 @@ let ``rejects content-length in trailers`` () =
     let struct (conn1, trans1) =
         ServerConnection.transition emptyConn (requestHeaderFrame [ "0" ] false)
 
-    let s1 = { H2Stream.Open 1u with RemainingContent = ValueSome 0UL }
+    let s1 = { HttpStream.Open 1u with RemainingContent = ValueSome 0UL }
 
     trans1 |> should equal
     <| HeaderFields(s1, requestFields [ "0" ] |> List.map FieldPack.Default)

@@ -49,7 +49,7 @@ let transitionTestCases =
     let binaryData = ReadOnlyMemory([| 0uy; 1uy; 2uy; 3uy; 4uy; 5uy; 6uy; 7uy |])
 
     let dataStream =
-        { H2Stream.Open 1u with
+        { HttpStream.Open 1u with
             InboundWindow = FlowControl.DefaultWindowSize - binaryData.Length }
 
     let tc name (frame: Frame) (expected: ConnectionStateTransition) =
@@ -61,8 +61,8 @@ let transitionTestCases =
               NextStreamId = 5u
               ActiveStreams =
                   openCnx.ActiveStreams
-                  |> Map.add 1u (H2Stream.Open 1u)
-                  |> Map.add 3u (H2Stream.Open 3u)
+                  |> Map.add 1u (HttpStream.Open 1u)
+                  |> Map.add 3u (HttpStream.Open 3u)
               OpenedStreams = [ (1u, 3u) ] }
           |> ConnectionState.withPendingHeader 3u SizedBuffer.Empty
           |> Transition.pending)
@@ -73,10 +73,10 @@ let transitionTestCases =
       <| (Frame.headers 1u trailerBytes
           |> Frame.withFlags HeadersFlags.END_STREAM
           |> Frame.withFlags HeadersFlags.END_HEADERS)
-      <| (Transition.trailerFields (H2Stream.HalfClosedRemote 1u) trailerFields
+      <| (Transition.trailerFields (HttpStream.HalfClosedRemote 1u) trailerFields
           <| { openCnx with
                  HPackTable = trailerTable
-                 ActiveStreams = openCnx.ActiveStreams.Add(1u, H2Stream.HalfClosedRemote 1u)
+                 ActiveStreams = openCnx.ActiveStreams.Add(1u, HttpStream.HalfClosedRemote 1u)
                  PendingFields = ValueNone })
 
       tc "pseudo-header field in trailers resets stream"
@@ -88,7 +88,7 @@ let transitionTestCases =
       tc "empty trailer header frame"
       <| (Frame.headers 1u ReadOnlyMemory.Empty |> Frame.withFlags HeadersFlags.END_STREAM)
       <| ({ openCnx with
-              ActiveStreams = openCnx.ActiveStreams.Add(1u, H2Stream.HalfClosedRemote 1u) }
+              ActiveStreams = openCnx.ActiveStreams.Add(1u, HttpStream.HalfClosedRemote 1u) }
           |> ConnectionState.withPendingTrailer 1u SizedBuffer.Empty
           |> Transition.pending)
 

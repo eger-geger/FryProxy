@@ -19,10 +19,10 @@ type TransitionResult =
     | StreamError of StreamId: StreamId * Code: ErrorCode * Data: Octets
     | StreamClosed of StreamId: StreamId
     | PingRequest of Bytes: byte ReadOnlyMemory
-    | MessageBody of Stream: H2Stream * Data: Octets
+    | MessageBody of Stream: HttpStream * Data: Octets
     | DiscardBody of Data: Octets
-    | HeaderFields of Stream: H2Stream * Fields: FieldPack List
-    | TrailerFields of Stream: H2Stream * Fields: FieldPack List
+    | HeaderFields of Stream: HttpStream * Fields: FieldPack List
+    | TrailerFields of Stream: HttpStream * Fields: FieldPack List
     | ConnectionClose of Code: ErrorCode
     | SettingsAck
     | ClientSettings of Settings: Setting List
@@ -73,21 +73,21 @@ module ServerConnection =
     /// Look up a stream by ID in the connection state.
     let inline private findStream (conn: ConnectionState) id =
         if id >= conn.NextStreamId then
-            H2Stream.Idle id
+            HttpStream.Idle id
         else
-            Map.tryFind id conn.ActiveStreams |> Option.defaultValue (H2Stream.Closed id)
+            Map.tryFind id conn.ActiveStreams |> Option.defaultValue (HttpStream.Closed id)
 
     let inline private isRefused sid conn =
         conn.LastStreamId |> ValueOption.map ((>) sid) |> ValueOption.defaultValue false
 
-    let inline private resetStream errorCode (h2s: H2Stream) conn =
+    let inline private resetStream errorCode (h2s: HttpStream) conn =
         if h2s.State = StreamState.Closed then
             Transition.pending conn
         else
             { conn with ActiveStreams = conn.ActiveStreams.Remove h2s.Id }
             |> Transition.streamError errorCode h2s.Id
 
-    let inline private resetStreamWithData errorCode (h2s: H2Stream) data conn =
+    let inline private resetStreamWithData errorCode (h2s: HttpStream) data conn =
         if h2s.State = StreamState.Closed then
             Transition.discard data conn
         else
@@ -98,7 +98,7 @@ module ServerConnection =
         (kind: FieldKind)
         (fh: FrameHeader)
         body
-        (h2s: H2Stream)
+        (h2s: HttpStream)
         (conn: ConnectionState)
         : ConnectionStateTransition =
         let fieldBuff =
@@ -134,7 +134,7 @@ module ServerConnection =
                     let h2s' = { h2s with RemainingContent = budget }
                     let conn' = { conn with HPackTable = table; PendingFields = ValueNone }
 
-                    match H2Stream.closeRemoteStream fh h2s' with
+                    match HttpStream.closeRemote fh h2s' with
                     | Ok str -> conn' |> ConnectionState.updateStream str |> Transition.fields kind str fields
                     | Error code -> resetStream code h2s' conn'
                 | Error _ -> resetStream ErrorCode.PROTOCOL_ERROR h2s conn
@@ -216,7 +216,7 @@ module ServerConnection =
         else
             Transition.pending conn
 
-    let inline private updateStreamWindow (h2s: H2Stream) increment conn =
+    let inline private updateStreamWindow (h2s: HttpStream) increment conn =
         if isRefused h2s.Id conn then
             Transition.pending conn
         elif increment = 0u then
@@ -226,7 +226,7 @@ module ServerConnection =
         else
             Transition.pending conn
 
-    let inline private closeStream (h2s: H2Stream) (conn: ConnectionState) =
+    let inline private closeStream (h2s: HttpStream) (conn: ConnectionState) =
         if h2s.State = StreamState.Closed then
             Transition.pending conn
         else
@@ -259,11 +259,11 @@ module ServerConnection =
             |> ConnectionState.updateStream h2s
             |> decodeFieldsFrame Header fh hb.FieldFragment h2s
 
-    let inline private acceptData (h2s: H2Stream) (fh: FrameHeader) (body: DataBody) (conn: ConnectionState) =
+    let inline private acceptData (h2s: HttpStream) (fh: FrameHeader) (body: DataBody) (conn: ConnectionState) =
         let streamTransition =
-            H2Stream.consumeInboundWindow fh.Length h2s
-            |> Result.bind (H2Stream.consumeContentWindow body.Data.Size)
-            |> Result.bind (H2Stream.closeRemoteStream fh)
+            HttpStream.consumeInboundWindow fh.Length h2s
+            |> Result.bind (HttpStream.consumeContentWindow body.Data.Size)
+            |> Result.bind (HttpStream.closeRemote fh)
 
         match streamTransition with
         | Ok h2s' -> conn |> ConnectionState.updateStream h2s' |> Transition.content body.Data h2s'
@@ -327,7 +327,7 @@ module ServerConnection =
         | ValueNone, (Idle | Open), Headers _ when isRefused sid conn -> Transition.streamRefused sid conn //TODO: update HPACK table
         | ValueNone, Idle, Headers body -> openStream frame.Header body conn
         | ValueNone, (Open | HalfClosedLocal), Headers body when Frame.hasFlag HeadersFlags.END_STREAM frame -> // trailers
-            match H2Stream.closeRemoteStream frame.Header str with
+            match HttpStream.closeRemote frame.Header str with
             | Error code -> resetStream code str conn
             | Ok str' ->
                 conn

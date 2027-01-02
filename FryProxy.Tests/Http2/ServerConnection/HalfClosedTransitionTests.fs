@@ -25,10 +25,10 @@ let transitionTestCases =
         |> List.map FieldPack.NotIndexed
 
     let trailerBytes, trailerTable = Table.encodeFieldsMem Table.empty trailerFields
-    let remote = H2Stream.HalfClosedRemote 1u
-    let local = H2Stream.HalfClosedLocal 1u
+    let remote = HttpStream.HalfClosedRemote 1u
+    let local = HttpStream.HalfClosedLocal 1u
 
-    let tc (name: string) (initial: H2Stream) (frame: Frame) (expected: ConnectionStateTransition) =
+    let tc (name: string) (initial: HttpStream) (frame: Frame) (expected: ConnectionStateTransition) =
         TestCaseData(initial, frame, ExpectedResult = expected, TestName = name)
 
     let closedCnx h2s =
@@ -100,7 +100,7 @@ let testTrailerContinuationClosesHalfClosedLocalStream () =
 
     let trailerBytes, trailerTable = Table.encodeFieldsMem Table.empty trailerFields
 
-    let halfClosedLocalCnx = createHalfClosedCnx (H2Stream.HalfClosedLocal 1u)
+    let halfClosedLocalCnx = createHalfClosedCnx (HttpStream.HalfClosedLocal 1u)
 
     let closedCnx =
         { halfClosedLocalCnx with ActiveStreams = Map.empty }
@@ -115,13 +115,13 @@ let testTrailerContinuationClosesHalfClosedLocalStream () =
     |> Frame.withFlags ContinuationFlags.END_HEADERS
     |> ServerConnection.transition closedCnx
     |> shouldEqual (
-        Transition.trailerFields (H2Stream.Closed 1u) trailerFields
+        Transition.trailerFields (HttpStream.Closed 1u) trailerFields
         <| { closedCnx with PendingFields = ValueNone; HPackTable = trailerTable }
     )
 
 [<Test>]
 let testWindowUpdateIncrementsHalfClosedStreamWindow () =
-    let cnx = createHalfClosedCnx (H2Stream.HalfClosedRemote 1u)
+    let cnx = createHalfClosedCnx (HttpStream.HalfClosedRemote 1u)
     let stream = Map.find 1u cnx.ActiveStreams
 
     let pending =
@@ -141,7 +141,7 @@ let testWindowUpdateIncrementsHalfClosedStreamWindow () =
 
 [<Test>]
 let testWindowUpdateOverflowResetsHalfClosedStream () =
-    let cnx = createHalfClosedCnx (H2Stream.HalfClosedRemote 1u)
+    let cnx = createHalfClosedCnx (HttpStream.HalfClosedRemote 1u)
     let stream = Map.find 1u cnx.ActiveStreams
     stream.OutboundWindow.TryUpdateSize(Int32.MaxValue) |> shouldEqual true
 
@@ -154,7 +154,7 @@ let testWindowUpdateOverflowResetsHalfClosedStream () =
 
 [<Test>]
 let testLocalEndClosesRemoteHalfClosedStream () =
-    let cnx = createHalfClosedCnx (H2Stream.HalfClosedRemote 1u)
+    let cnx = createHalfClosedCnx (HttpStream.HalfClosedRemote 1u)
     let closed = { cnx with ActiveStreams = Map.empty }
 
     ServerConnection.closeLocalStream 1u cnx |> shouldEqual closed
@@ -171,13 +171,13 @@ let testLocalEndDoesNotCloseOpenRequest () =
     let cnx =
         { ConnectionState.Empty with
             NextStreamId = 3u
-            ActiveStreams = Map.ofList [ 1u, H2Stream.Open 1u ] }
+            ActiveStreams = Map.ofList [ 1u, HttpStream.Open 1u ] }
 
     let halfClosedLocal =
-        { cnx with ActiveStreams = Map.ofList [ 1u, H2Stream.HalfClosedLocal 1u ] }
+        { cnx with ActiveStreams = Map.ofList [ 1u, HttpStream.HalfClosedLocal 1u ] }
 
     ServerConnection.closeLocalStream 1u cnx |> shouldEqual halfClosedLocal
 
     Frame.emptyData 1u
     |> ServerConnection.transition halfClosedLocal
-    |> shouldEqual (Transition.content MemoryByteSource.Empty (H2Stream.HalfClosedLocal 1u) halfClosedLocal)
+    |> shouldEqual (Transition.content MemoryByteSource.Empty (HttpStream.HalfClosedLocal 1u) halfClosedLocal)

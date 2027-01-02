@@ -79,7 +79,7 @@ let private reply
     (pipeline: 'ctx RequestHandler)
     (chan: ChannelWriter<OutboundMessage>)
     (cancel: CancellationToken)
-    (h2s: H2Stream)
+    (h2s: HttpStream)
     (req: RequestMessage)
     =
     task {
