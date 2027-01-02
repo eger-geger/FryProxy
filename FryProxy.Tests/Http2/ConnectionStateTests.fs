@@ -12,7 +12,8 @@ let private initialWindowSizeCases =
         (value: uint32)
         (initialWindowSize: int)
         (streamWindowSize: int)
-        (expected: Result<struct (int * uint32), ErrorCode>) =
+        (expected: Result<struct (int * uint32), ErrorCode>)
+        =
         TestCaseData(value, initialWindowSize, streamWindowSize).Returns(expected).SetName(name)
 
     [ tc "unchanged initial window preserves stream credit" 10u 10 17
@@ -111,6 +112,66 @@ let private closeLocalStreamCases =
 [<TestCaseSource(nameof closeLocalStreamCases)>]
 let testCloseLocalStream sid (conn: ConnectionState) =
     ConnectionState.closeLocalStream sid conn
+
+let private incrementInboundWindowCases =
+    let tc (name: string) (sid: StreamId) (size: uint32) (conn: ConnectionState) (expected: ConnectionState) =
+        TestCaseData(sid, size, conn).Returns(expected).SetName(name)
+
+    [ tc "active stream increments connection and stream windows" 1u 100u
+      <| { ConnectionState.Empty with
+             InboundWindow = 10
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = 5 } ] }
+      <| { ConnectionState.Empty with
+             InboundWindow = 110
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = 105 } ] }
+
+      tc "half-closed local stream increments both windows" 1u 25u
+      <| { ConnectionState.Empty with
+             InboundWindow = 10
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.HalfClosedLocal 1u with InboundWindow = 5 } ] }
+      <| { ConnectionState.Empty with
+             InboundWindow = 35
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.HalfClosedLocal 1u with InboundWindow = 30 } ] }
+
+      tc "missing stream increments only connection window" 1u 50u
+      <| { ConnectionState.Empty with InboundWindow = 10 }
+      <| { ConnectionState.Empty with InboundWindow = 60 }
+
+      tc "stream zero increments only connection window" 0u 50u
+      <| { ConnectionState.Empty with
+             InboundWindow = 10
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = 5 } ] }
+      <| { ConnectionState.Empty with
+             InboundWindow = 60
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = 5 } ] }
+
+      tc "active stream windows saturate at maximum" 1u 2u
+      <| { ConnectionState.Empty with
+             InboundWindow = Int32.MaxValue - 1
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = Int32.MaxValue - 1 } ] }
+      <| { ConnectionState.Empty with
+             InboundWindow = Int32.MaxValue
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = Int32.MaxValue } ] }
+
+      tc "large increment saturates connection and stream windows" 1u UInt32.MaxValue
+      <| { ConnectionState.Empty with
+             InboundWindow = 10
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = 5 } ] }
+      <| { ConnectionState.Empty with
+             InboundWindow = Int32.MaxValue
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = Int32.MaxValue } ] }
+
+      tc "zero increment leaves state unchanged" 1u 0u
+      <| { ConnectionState.Empty with
+             InboundWindow = 10
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = 5 } ] }
+      <| { ConnectionState.Empty with
+             InboundWindow = 10
+             ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = 5 } ] } ]
+
+[<TestCaseSource(nameof incrementInboundWindowCases)>]
+let testIncrementInboundWindow sid size (conn: ConnectionState) =
+    ConnectionState.incrementInboundWindow sid size conn
 
 let private updateSettingsCases =
     let tc (name: string) (settings: Setting list) (expected: Result<int, ErrorCode>) =

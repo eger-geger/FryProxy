@@ -9,18 +9,18 @@ open FryProxy.Pipeline.Http2Handler
 open FsUnit
 open NUnit.Framework
 
-let private closedStreams streamIds =
-    let channel = Channel.CreateUnbounded<StreamId>()
+let private connectionEvents events =
+    let channel = Channel.CreateUnbounded<ConnectionEvent>()
 
-    for streamId in streamIds do
-        channel.Writer.TryWrite streamId |> ignore
+    for event in events do
+        channel.Writer.TryWrite event |> ignore
 
     channel.Reader
 
 [<Test>]
 let ``ignores unsupported frames`` () =
     let state = ConnectionState.Empty
-    let transition = transitionConnectionState <| closedStreams []
+    let transition = transitionConnectionState <| connectionEvents []
     let data = ReadOnlyMemory([| 1uy; 2uy; 3uy; 4uy; 5uy; 6uy; 7uy; 8uy |])
 
     let extFrame =
@@ -38,7 +38,9 @@ let ``ignores unsupported frames`` () =
 
 [<Test>]
 let ``closes local and remote streams`` () =
-    let transition = transitionConnectionState <| closedStreams [ 1u; 3u; 1u; 9u ]
+    let transition =
+        connectionEvents (List.map StreamClosed [ 1u; 3u; 1u; 9u ])
+        |> transitionConnectionState
 
     let state0 =
         { ConnectionState.Empty with
@@ -53,3 +55,25 @@ let ``closes local and remote streams`` () =
     transition state0 (Frame.emptyData 1u |> Frame.withFlags DataFlags.END_STREAM)
     |> should equal
     <| Transition.content MemoryByteSource.Empty (HttpStream.Closed 1u) state1
+
+[<Test>]
+let ``applies inbound window updates before processing DATA`` () =
+    let transition =
+        connectionEvents [ WindowUpdated(1u, 5u) ] |> transitionConnectionState
+
+    let payload = MemoryByteSource(ReadOnlyMemory([| 1uy; 2uy; 3uy; 4uy; 5uy |]))
+
+    let state0 =
+        { ConnectionState.Empty with
+            NextStreamId = 3u
+            InboundWindow = 0
+            ActiveStreams = Map.ofList [ 1u, { HttpStream.Open 1u with InboundWindow = 0 } ]
+            OpenedStreams = [ (1u, 1u) ] }
+
+    let expectedStream = { HttpStream.Open 1u with InboundWindow = 0 }
+
+    let expectedState =
+        { state0 with ActiveStreams = Map.ofList [ 1u, expectedStream ] }
+
+    transition state0 (Frame.data 1u payload) |> should equal
+    <| Transition.content payload expectedStream expectedState

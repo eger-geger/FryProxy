@@ -24,6 +24,20 @@ let ``consumes inbound window credit`` (amount: uint32) (initialWindow: int) =
     HttpStream.consumeInboundWindow amount { HttpStream.Open 1u with InboundWindow = initialWindow }
     |> Result.map _.InboundWindow
 
+let private inboundWindowIncrementCases =
+    let tc name (amount: uint32) (initialWindow: int) (expected: int) =
+        TestCaseData(amount, initialWindow, ExpectedResult = expected).SetName(name)
+
+    [ tc "zero amount leaves credit unchanged" 0u 10 10
+      tc "amount increments credit" 100u 5 105
+      tc "increment saturates credit at maximum" 2u (Int32.MaxValue - 1) Int32.MaxValue
+      tc "maximum uint increment saturates without integer overflow" UInt32.MaxValue 10 Int32.MaxValue ]
+
+[<TestCaseSource(nameof inboundWindowIncrementCases)>]
+let ``increments inbound window credit`` (amount: uint32) (initialWindow: int) =
+    HttpStream.incrementInboundWindow amount { HttpStream.Open 1u with InboundWindow = initialWindow }
+    |> _.InboundWindow
+
 let private contentWindowCases =
     let tc name (size: uint64) (remaining: uint64 voption) (expected: Result<uint64 voption, ErrorCode>) =
         TestCaseData(size, remaining, ExpectedResult = expected).SetName(name)

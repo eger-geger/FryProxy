@@ -161,9 +161,8 @@ let private refusedDataTransitionCases =
     let frame = dataFrame 1u data 1 false
 
     let conn =
-        { ConnectionState.Empty with
-            LastStreamId = ValueSome 0u
-            InboundWindow = 5 }
+        { ConnectionState.Empty with LastStreamId = ValueSome 0u; InboundWindow = 5 }
+
     let connWithInsufficientCredit = { conn with InboundWindow = 4 }
 
     [ transitionTC "refused DATA is discarded and charged" conn frame

@@ -21,16 +21,16 @@ let private trace (msg: string) = Trace.TraceInformation(msg)
 let maxFrameSize = FrameSize.Min
 
 [<TailCall>]
-let rec private closeLocalStreams (closedStreams: StreamId ChannelReader) conn =
-    match closedStreams.TryRead() with
-    | true, sid ->
-        trace $"Closing local stream #{sid}"
-        closeLocalStreams closedStreams (ConnectionState.closeLocalStream sid conn)
+let rec private applyEvents (events: ConnectionEvent ChannelReader) conn =
+    match events.TryRead() with
+    | true, event ->
+        trace $"Applying connection event {event}"
+        applyEvents events (ServerConnection.applyEvent conn event)
     | false, _ -> conn
 
-/// Closes all locally completed streams before processing a parsed frame.
-let transitionConnectionState closedStreams conn frame =
-    ServerConnection.transition (closeLocalStreams closedStreams conn) frame
+/// Applies all queued connection feedback events before processing a parsed frame.
+let transitionConnectionState events conn frame =
+    ServerConnection.transition (applyEvents events conn) frame
 
 
 let tryParseConnectionFrame transition state : ConnectionStateTransition voption Parser =
@@ -111,7 +111,7 @@ let private executePipelineCore
     (pipeline: 'ctx RequestHandler)
     (client: IConnection)
     (responses: OutboundMessage Channel)
-    (closedStreams: StreamId ChannelReader)
+    (events: ConnectionEvent Channel)
     =
     task {
         use connectionCts = new CancellationTokenSource()
@@ -124,7 +124,7 @@ let private executePipelineCore
         let replyTo = reply pipeline responses.Writer
 
         let! frameSeq =
-            (transitionConnectionState closedStreams)
+            (transitionConnectionState events.Reader)
             |> tryParseConnectionFrame
             |> Parser.unfold
             |> Parser.run client.Reader
@@ -133,7 +133,10 @@ let private executePipelineCore
 
         // Send initial server SETTINGS frame per RFC 9113
         let initialSettings =
-            Frame.settings [ Setting.headerTableSize Table.InitialSize; Setting.maxFrameSize maxFrameSize ]
+            Frame.settings
+                [ Setting.headerTableSize Table.InitialSize
+                  Setting.maxFrameSize maxFrameSize
+                  Setting.initialWindowSize (uint32 FlowControl.DefaultWindowSize) ]
 
         do! responses.Writer.WriteAsync(OutboundMessage.Frame initialSettings)
 
@@ -164,7 +167,7 @@ let private executePipelineCore
                         let rst = Frame.reset sid code
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame rst, connectionCts.Token)
                         do! discard.DiscardAsync()
-                    | StreamClosed sid ->
+                    | TransitionResult.StreamClosed sid ->
                         match responders |> Map.tryFind sid with
                         | Some(_, cts) ->
                             use source = cts
@@ -177,7 +180,21 @@ let private executePipelineCore
                     | MessageBody(h2s, content) ->
                         let chunks = Map.find h2s.Id requestBodyFrames
 
-                        let! pooled = PooledByteSource.FromBuffer(content, ignore)
+                        let notifyWindowReleased size =
+                            if size > 0 then
+                                let inc = uint32 size
+                                do events.Writer.TryWrite(ConnectionEvent.WindowUpdated(h2s.Id, inc)) |> ignore
+
+                                do
+                                    responses.Writer.TryWrite(OutboundMessage.Frame(Frame.windowUpdate 0u inc))
+                                    |> ignore
+
+                                if h2s.State <> HalfClosedRemote && h2s.State <> Closed then
+                                    do
+                                        responses.Writer.TryWrite(OutboundMessage.Frame(Frame.windowUpdate h2s.Id inc))
+                                        |> ignore
+
+                        let! pooled = PooledByteSource.FromBuffer(content, notifyWindowReleased)
                         do! chunks.Writer.WriteAsync(Chunk.ofBuffer pooled, connectionCts.Token)
 
                         if h2s.State = HalfClosedRemote || h2s.State = Closed then
@@ -246,18 +263,14 @@ let private executePipelineCore
 let executePipelineIO (pipeline: 'ctx RequestHandler) (client: IConnection) =
     task {
         let responses = Channel.CreateUnbounded<OutboundMessage>()
-        let closedStreams = Channel.CreateUnbounded<StreamId>()
+        let events = Channel.CreateUnbounded<ConnectionEvent>()
 
-        let writer =
-            Http2Writer.run
-            <| responses.Reader
-            <| closedStreams.Writer
-            <| client.Writer
+        let writer = Http2Writer.run <| responses.Reader <| events.Writer <| client.Writer
 
         let reader =
             task {
                 try
-                    do! executePipelineCore pipeline client responses closedStreams.Reader
+                    do! executePipelineCore pipeline client responses events
                 finally
                     do ignore <| responses.Writer.TryComplete()
             }

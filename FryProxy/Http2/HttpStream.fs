@@ -89,6 +89,10 @@ module HttpStream =
         else
             Ok { h2s with InboundWindow = h2s.InboundWindow - int amount }
 
+    /// Increments the stream's inbound flow-control window by the specified amount.
+    let inline incrementInboundWindow (amount: uint32) (h2s: HttpStream) =
+        { h2s with InboundWindow = FlowControl.creditInboundWindow amount h2s.InboundWindow }
+
     /// Consumes the specified number of bytes from the stream's remaining content budget.
     /// Returns PROTOCOL_ERROR if the size exceeds the remaining budget; an absent budget is unlimited.
     let inline consumeContentWindow (size: uint64) (h2s: HttpStream) =

@@ -81,6 +81,7 @@
         <Compile Include="Http2\ServerConnection\OpenTransitionTests.fs" />
         <Compile Include="Http2\ServerConnection\ContentLengthTransitionTests.fs" />
         <Compile Include="Http2\ServerConnection\InboundFlowControlTests.fs" />
+        <Compile Include="Http2\ServerConnection\ApplyEventTests.fs" />
         <Compile Include="Http2\ServerConnection\HalfClosedTransitionTests.fs" />
         <Compile Include="Http2\ServerConnection\PendingHeaderTests.fs" />
         <Compile Include="Http2\ServerConnection\IdleTransitionTests.fs" />

@@ -23,8 +23,8 @@ module Http2Writer =
     /// channel or destination with another writer.
     /// </remarks>
     /// <param name="messages">The reader for outbound messages.</param>
-    /// <param name="closedStreams">
-    /// The writer for an unbounded channel for this connection. Stream endings
+    /// <param name="events">
+    /// The writer for an unbounded feedback channel for this connection. Stream endings
     /// are published before the corresponding frame is encoded.
     /// </param>
     /// <param name="dst">The destination pipe writer.</param>
@@ -32,7 +32,7 @@ module Http2Writer =
     /// A task that completes when the message channel is completed or the
     /// destination reports a completed or canceled flush.
     /// </returns>
-    let run (messages: OutboundMessage ChannelReader) (closedStreams: StreamId ChannelWriter) (dst: PipeWriter) =
+    let run (messages: OutboundMessage ChannelReader) (events: ConnectionEvent ChannelWriter) (dst: PipeWriter) =
         task {
             let mutable interrupted = false
             let mutable fieldTable = Table.empty
@@ -47,7 +47,7 @@ module Http2Writer =
 
             while! advance () do
                 do Trace.TraceInformation($"[WRITER] Processing message {msgIt.Current}")
-                
+
                 let! result =
                     match msgIt.Current with
                     | Headers(sid, fields) ->
@@ -55,7 +55,7 @@ module Http2Writer =
                         fieldTable <- Encode.fields sid fieldTable packedFields dst
                         dst.FlushAsync()
                     | Frame frame when FrameHeader.isEndOfStream frame.Header ->
-                        do closedStreams.TryWrite(frame.Header.StreamId) |> ignore
+                        do events.TryWrite(StreamClosed frame.Header.StreamId) |> ignore
                         do Trace.TraceInformation($"[WRITER] Closed local stream #{frame.Header.StreamId}")
                         Encode.frame frame dst
                     | Frame frame -> Encode.frame frame dst

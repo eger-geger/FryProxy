@@ -13,6 +13,10 @@ module FlowControl =
     [<Literal>]
     let DefaultWindowSize = 0xffff
 
+    /// Adds credit to the inbound window, saturating at Int32.MaxValue to prevent overflow.
+    let inline internal creditInboundWindow (credit: uint32) (inboundWindow: int) =
+        int (min (int64 Int32.MaxValue) (int64 inboundWindow + int64 credit))
+
 /// A lock-based HTTP/2 send flow-control window per RFC 9113 §6.9.
 ///
 /// Represents the remaining window credit for a single stream or the connection.

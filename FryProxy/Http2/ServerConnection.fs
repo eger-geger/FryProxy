@@ -27,6 +27,11 @@ type TransitionResult =
     | SettingsAck
     | ClientSettings of Settings: Setting List
 
+[<Struct>]
+type ConnectionEvent =
+    | StreamClosed of StreamId: StreamId
+    | WindowUpdated of StreamId: StreamId * Increment: uint32
+
 type ConnectionStateTransition = (struct (ConnectionState * TransitionResult))
 
 module Transition =
@@ -46,7 +51,7 @@ module Transition =
 
     let inline clientSettings settings cnx : ConnectionStateTransition = cnx, ClientSettings settings
 
-    let inline streamClosed sid cnx : ConnectionStateTransition = cnx, StreamClosed sid
+    let inline streamClosed sid cnx : ConnectionStateTransition = cnx, TransitionResult.StreamClosed sid
 
     let inline settingsAck cnx : ConnectionStateTransition = cnx, SettingsAck
 
@@ -285,3 +290,10 @@ module ServerConnection =
         match conn.PendingFields with
         | ValueSome pending -> transitionDuringHeaderBlock pending conn frame
         | ValueNone -> transitionOutsideHeaderBlock conn frame
+
+    /// Applies an internal feedback event (such as a locally closed stream or replenished inbound window)
+    /// to the connection state.
+    let applyEvent (conn: ConnectionState) (event: ConnectionEvent) =
+        match event with
+        | StreamClosed sid -> ConnectionState.closeLocalStream sid conn
+        | WindowUpdated(sid, inc) -> ConnectionState.incrementInboundWindow sid inc conn

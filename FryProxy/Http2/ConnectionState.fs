@@ -109,6 +109,23 @@ module ConnectionState =
     let inline internal consumeInboundWindow size (conn: ConnectionState) =
         { conn with InboundWindow = conn.InboundWindow - int size }
 
+    /// Increments the connection inbound flow-control window and, when active, the given stream's window.
+    let inline internal incrementInboundWindow (sid: StreamId) (size: uint32) (conn: ConnectionState) =
+        if size = 0u then
+            conn
+        else
+            let activeStreams =
+                if sid = 0u then
+                    conn.ActiveStreams
+                else
+                    match Map.tryFindValue sid conn.ActiveStreams with
+                    | ValueSome s -> Map.add sid (HttpStream.incrementInboundWindow size s) conn.ActiveStreams
+                    | ValueNone -> conn.ActiveStreams
+
+            { conn with
+                InboundWindow = FlowControl.creditInboundWindow size conn.InboundWindow
+                ActiveStreams = activeStreams }
+
     /// Looks up a stream by ID, returning its implicit IDLE or CLOSED state when absent.
     let inline internal findStream (conn: ConnectionState) (id: StreamId) =
         if id >= conn.NextStreamId then

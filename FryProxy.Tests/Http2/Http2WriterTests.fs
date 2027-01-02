@@ -47,7 +47,7 @@ let ``writes correct frames`` (messages: OutboundMessage list) (expectedBody: by
         use stream = new MemoryStream()
 
         let channel = Channel.CreateUnbounded<OutboundMessage>()
-        let closedStreams = Channel.CreateUnbounded<StreamId>()
+        let events = Channel.CreateUnbounded<ConnectionEvent>()
 
         for message in messages do
             do! channel.Writer.WriteAsync(message)
@@ -55,11 +55,11 @@ let ``writes correct frames`` (messages: OutboundMessage list) (expectedBody: by
         channel.Writer.Complete()
 
         do!
-            Http2Writer.run channel.Reader closedStreams.Writer
+            Http2Writer.run channel.Reader events.Writer
             <| PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
 
-        closedStreams.Reader.TryRead() |> should equal (true, 1u)
-        closedStreams.Reader.TryRead() |> fst |> should equal false
+        events.Reader.TryRead() |> should equal (true, StreamClosed 1u)
+        events.Reader.TryRead() |> fst |> should equal false
 
         stream.Position <- 0L
         let! frames = Parser.runS (Parse.frame FrameSize.Max |> Parser.eager) stream
@@ -97,7 +97,7 @@ let ``publishes only DATA and HEADERS with END_STREAM in order`` () =
         use stream = new MemoryStream()
 
         let channel = Channel.CreateUnbounded<OutboundMessage>()
-        let closedStreams = Channel.CreateUnbounded<StreamId>()
+        let events = Channel.CreateUnbounded<ConnectionEvent>()
 
         let messages =
             [ OutboundMessage.Headers(9u, responseFields)
@@ -122,13 +122,13 @@ let ``publishes only DATA and HEADERS with END_STREAM in order`` () =
         channel.Writer.Complete()
 
         do!
-            Http2Writer.run channel.Reader closedStreams.Writer
+            Http2Writer.run channel.Reader events.Writer
             <| PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
 
-        closedStreams.Reader.TryRead() |> should equal (true, 1u)
-        closedStreams.Reader.TryRead() |> should equal (true, 3u)
-        closedStreams.Reader.TryRead() |> should equal (true, 1u)
-        closedStreams.Reader.TryRead() |> fst |> should equal false
+        events.Reader.TryRead() |> should equal (true, ConnectionEvent.StreamClosed 1u)
+        events.Reader.TryRead() |> should equal (true, ConnectionEvent.StreamClosed 3u)
+        events.Reader.TryRead() |> should equal (true, ConnectionEvent.StreamClosed 1u)
+        events.Reader.TryRead() |> fst |> should equal false
     }
 
 [<Test>]
@@ -140,12 +140,12 @@ let ``writes END_STREAM frame when notification channel is completed`` () =
             PipeWriter.Create(stream, StreamPipeWriterOptions(leaveOpen = true))
 
         let channel = Channel.CreateUnbounded<OutboundMessage>()
-        let closedStreams = Channel.CreateUnbounded<StreamId>()
-        closedStreams.Writer.Complete()
+        let events = Channel.CreateUnbounded<ConnectionEvent>()
+        events.Writer.Complete()
 
         do! channel.Writer.WriteAsync(OutboundMessage.Frame(Frame.emptyData 1u |> Frame.withFlags DataFlags.END_STREAM))
         channel.Writer.Complete()
-        do! Http2Writer.run channel.Reader closedStreams.Writer destination
+        do! Http2Writer.run channel.Reader events.Writer destination
 
         stream.Position <- 0L
         let! frames = Parser.runS (Parse.frame FrameSize.Max |> Parser.eager) stream

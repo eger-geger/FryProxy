@@ -387,6 +387,16 @@ let testHttp2ProxyPost (ct: CancellationToken) =
         (makeViaHeader opaqueProxy)
         (opaqueProxyHttp2Client.Value, _.PostAsJsonAsync(HttpBinPath, {| Name = "Fry" |}, ct))
 
+[<Test; CancelAfter(5_000)>]
+let testHttp2ProxyLargePost (ct: CancellationToken) =
+    let payload = String('a', 128 * 1024)
+
+    let request (client: HttpClient) =
+        let content = new StringContent(payload, Encoding.UTF8, "text/plain")
+        client.PostAsync(HttpBinPath, content, ct)
+
+    assertEquivalentResponse (makeViaHeader opaqueProxy) (opaqueProxyHttp2Client.Value, request)
+
 
 
 // h2spec conformance tests grouped by protocol area
