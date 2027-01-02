@@ -41,3 +41,5 @@ type MemoryByteSource(mem: byte ReadOnlyMemory) =
             else
                 do mem.CopyTo(destination)
                 ValueTask.CompletedTask
+
+        member _.DiscardAsync() = ValueTask.CompletedTask

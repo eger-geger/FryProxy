@@ -44,6 +44,21 @@ let ``reads a source into bytes and copies it to a stream`` () =
     }
 
 [<Test>]
+let ``memory and empty sources discard without changing their bytes`` () =
+    task {
+        let expected = [| 1uy; 2uy; 3uy |]
+        let source = MemoryByteSource(expected) :> IByteSource
+
+        do! source.DiscardAsync()
+
+        let actual = Array.zeroCreate<byte> expected.Length
+        do! source.CopyToMemoryAsync(actual.AsMemory())
+        actual |> should equal expected
+
+        do! EmptyByteSource.Instance.DiscardAsync()
+    }
+
+[<Test>]
 let ``empty byte source is reusable and copies without touching destinations`` () =
     task {
         let source = EmptyByteSource.Instance

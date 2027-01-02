@@ -20,6 +20,9 @@ type IByteSource =
     /// Asynchronously consume the source by copying its bytes to a pipe writer.
     abstract CopyToPipeAsync: PipeWriter -> ValueTask<FlushResult>
 
+    /// Asynchronously discard the source without copying its bytes.
+    abstract DiscardAsync: unit -> ValueTask
+
 /// A reusable empty source whose copy operations complete immediately without writing or flushing destinations.
 [<Sealed>]
 type EmptyByteSource private () =
@@ -42,6 +45,8 @@ type EmptyByteSource private () =
         member _.CopyToMemoryAsync(_: byte Memory) = ValueTask.CompletedTask
 
         member _.CopyToPipeAsync(_: PipeWriter) = ValueTask<FlushResult>(FlushResult())
+
+        member _.DiscardAsync() = ValueTask.CompletedTask
 
 [<AutoOpen>]
 module ByteSourceExtensions =

@@ -64,3 +64,30 @@ let ``empty reader buffer flushes pending bytes`` () =
         output.ToArray() |> should equal [| 0x20uy |]
         buffer.Consumed().IsCompleted |> shouldEqual true
     }
+
+[<Test>]
+let ``discarding a slice consumes the entire source but leaves following bytes`` () =
+    task {
+        let pipe = createPipe [| 1uy; 2uy; 3uy; 4uy; 5uy |]
+        let source = PipeByteSource(pipe.Reader, 4UL)
+
+        do! (source :> IByteSource).Slice(1, 2UL).DiscardAsync()
+
+        source.Consumed().IsCompleted |> shouldEqual true
+
+        let! result = pipe.Reader.ReadAsync()
+        result.Buffer.FirstSpan.ToArray() |> should equal [| 5uy |]
+        pipe.Reader.AdvanceTo(result.Buffer.End)
+        pipe.Reader.Complete()
+    }
+
+[<Test>]
+let ``discarding a truncated pipe source reports end of stream`` () =
+    task {
+        let pipe = createPipe [| 1uy; 2uy |]
+        let source = PipeByteSource(pipe.Reader, 3UL) :> IByteSource
+
+        let! _ = Assert.ThrowsAsync<EndOfStreamException>(fun () -> source.DiscardAsync().AsTask())
+
+        pipe.Reader.Complete()
+    }

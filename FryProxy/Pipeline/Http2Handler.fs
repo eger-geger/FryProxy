@@ -1,6 +1,5 @@
 module FryProxy.Pipeline.Http2Handler
 
-open System.IO
 open System.Net.Http
 open System.Threading
 open System.Threading.Channels
@@ -164,7 +163,7 @@ let private executePipelineCore
 
                         let rst = Frame.reset sid code
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame rst, connectionCts.Token)
-                        do! discard.CopyToStreamAsync(Stream.Null)
+                        do! discard.DiscardAsync()
                     | StreamClosed sid ->
                         match responders |> Map.tryFind sid with
                         | Some(_, cts) ->
@@ -215,7 +214,7 @@ let private executePipelineCore
                     | ClientSettings settings ->
                         let ackFrame = Frame.settings [] |> Frame.withFlags SettingsFlags.ACK
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame ackFrame, connectionCts.Token)
-                    | DiscardBody(data) -> do! data.CopyToStreamAsync(Stream.Null)
+                    | DiscardBody(data) -> do! data.DiscardAsync()
 
 
                 do! responders |> Map.values |> Seq.map fstv |> Task.WhenAll

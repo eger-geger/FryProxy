@@ -3,6 +3,9 @@
 open System
 open System.IO
 open System.IO.Pipelines
+open System.Text.RegularExpressions
+open System.Threading.Tasks
+open FryProxy.Extension
 open FryProxy.IO
 open FsUnit
 open FsUnitTyped
@@ -11,63 +14,91 @@ open NUnit.Framework
 [<Test>]
 let ``copies sliced bytes to memory and notifies with full buffer size`` () =
     task {
-        let mutable notified = None
+        let notifications = ResizeArray<int>()
         let source = MemoryByteSource([| 1uy; 2uy; 3uy; 4uy |])
 
-        let! pooled = PooledByteSource.FromBuffer(source, fun size -> notified <- Some size)
+        let! pooled =
+            PooledByteSource.FromBuffer(source, notifications.Add)
+            |> ValueTask.map (fun s -> s :> IByteSource)
 
-        let destination = [| 0uy; 0uy; 0uy; 0uy |]
+        let destination = Memory [| 0uy; 0uy; 0uy; 0uy |]
 
-        do! (pooled :> IByteSource).Slice(1, 2UL).CopyToMemoryAsync(destination.AsMemory())
+        do! pooled.Slice(1, 2UL).CopyToMemoryAsync(destination)
 
-        destination |> should equal [| 2uy; 3uy; 0uy; 0uy |]
-        notified |> should equal (Some 4)
+        destination.ToArray() |> should equal [| 2uy; 3uy; 0uy; 0uy |]
+        notifications |> Seq.toList |> should equal [ 4 ]
 
-        return!
-            Assert.ThrowsAsync<InvalidOperationException>(fun () ->
-                (pooled :> IByteSource).CopyToMemoryAsync(destination.AsMemory()).AsTask())
-            |> Task.ignore<_>
+        let copyTask () =
+            pooled.CopyToMemoryAsync(destination).AsTask()
+
+        return! Assert.ThrowsAsync<InvalidOperationException>(copyTask) |> Task.ignore<_>
     }
 
 [<Test>]
 let ``copies to pipe writer and notifies when consumed`` () =
     task {
-        let mutable notified = None
-        let source = MemoryByteSource([| 5uy; 6uy; 7uy |]) :> IByteSource
-        let! pooled = PooledByteSource.FromBuffer(source, fun size -> notified <- Some size)
+        let notifications = ResizeArray<int>()
+        let source = MemoryByteSource([| 5uy; 6uy; 7uy |])
+
+        let! pooled =
+            PooledByteSource.FromBuffer(source, notifications.Add)
+            |> ValueTask.map (fun s -> s :> IByteSource)
+
         use output = new MemoryStream()
         let writer = PipeWriter.Create(output, StreamPipeWriterOptions(leaveOpen = true))
 
-        let! flushResult = (pooled :> IByteSource).CopyToPipeAsync(writer)
+        let! flushResult = pooled.CopyToPipeAsync(writer)
         writer.Complete()
 
         flushResult |> shouldEqual (FlushResult())
         output.ToArray() |> should equal [| 5uy; 6uy; 7uy |]
-        notified |> should equal (Some 3)
+        notifications |> Seq.toList |> should equal [ 3 ]
 
-        return!
-            Assert.ThrowsAsync<InvalidOperationException>(fun () ->
-                (pooled :> IByteSource).CopyToPipeAsync(writer).AsTask())
-            |> Task.ignore<_>
+        let copyTask () : Task = pooled.CopyToPipeAsync(writer).AsTask()
+
+        return! Assert.ThrowsAsync<InvalidOperationException>(copyTask) |> Task.ignore<_>
+    }
+
+[<Test>]
+let ``discarding pooled bytes notifies and consumes the source`` () =
+    task {
+        let notifications = ResizeArray<int>()
+        let source = MemoryByteSource([| 1uy; 2uy; 3uy; 4uy |])
+
+        let! pooled =
+            PooledByteSource.FromBuffer(source, notifications.Add)
+            |> ValueTask.map (fun s -> s :> IByteSource)
+
+        do! pooled.Slice(1, 2UL).DiscardAsync()
+
+        notifications |> Seq.toList |> should equal [ 4 ]
+
+        let dest = (Array.zeroCreate<byte> 4).AsMemory()
+        let copyTask () = pooled.CopyToMemoryAsync(dest).AsTask()
+
+        return! Assert.ThrowsAsync<InvalidOperationException>(copyTask) |> Task.ignore<_>
     }
 
 [<Test>]
 let ``rejects insufficient memory without consuming pooled buffer`` () =
     task {
-        let mutable notified = None
+        let notifications = ResizeArray<int>()
         let source = MemoryByteSource([| 1uy; 2uy; 3uy |]) :> IByteSource
-        let! pooled = PooledByteSource.FromBuffer(source, fun size -> notified <- Some size)
+        let! pooled = PooledByteSource.FromBuffer(source, notifications.Add)
         let buffer = pooled :> IByteSource
 
-        let! _ = Assert.ThrowsAsync<ArgumentException>(fun () -> buffer.CopyToMemoryAsync([| 0uy |].AsMemory()).AsTask())
+        let copyTask () =
+            buffer.CopyToMemoryAsync([| 0uy |].AsMemory()).AsTask()
 
-        notified |> should equal None
+        do! Assert.ThrowsAsync<ArgumentException>(copyTask) |> Task.ignore<_>
+
+        notifications |> Seq.toArray |> should equal [||]
 
         let destination = Array.zeroCreate<byte> 3
         do! buffer.CopyToMemoryAsync(destination.AsMemory())
 
         destination |> should equal [| 1uy; 2uy; 3uy |]
-        notified |> should equal (Some 3)
+        notifications |> Seq.toList |> should equal [ 3 ]
     }
 
 [<Test>]

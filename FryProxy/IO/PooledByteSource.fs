@@ -71,6 +71,15 @@ type PooledByteSource
 
         member _.Size = uint64 sliceLength
 
+        member _.DiscardAsync() =
+            if Interlocked.Exchange(started, true) then
+                ValueTask.FromException(InvalidOperationException "Buffer is already being consumed.")
+            else
+                use scope = DisposableStack.Empty()
+                do ignore <| scope.Add ownedMemory
+                do scope.Add(fun () -> notifyCompletion size)
+                ValueTask.CompletedTask
+
         member this.Slice(start, length) =
             let checkedStart =
                 if start < 0 || start >= sliceLength then

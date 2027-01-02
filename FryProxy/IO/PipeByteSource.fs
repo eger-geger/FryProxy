@@ -82,6 +82,24 @@ type PipeByteSource
 
                 ValueTask(copyTask)
 
+        member _.DiscardAsync() =
+            if Interlocked.Exchange(started, true) then
+                ValueTask.FromException(InvalidOperationException "Buffer is already being consumed.")
+            else
+                let discardTask =
+                    task {
+                        let! discarded = reader.DiscardAsync size |> ReadError.task
+
+                        if discarded <> size then
+                            raise (EndOfStreamException $"Discarded {discarded} bytes of {size} before EOF.")
+
+                        completion.SetResult()
+                    }
+
+                discardTask.GetAwaiter().OnCompleted(fun () -> ignore <| completion.TrySetFromTask(discardTask))
+
+                ValueTask(discardTask)
+
         member _.CopyToPipeAsync(writer: PipeWriter) =
             if Interlocked.Exchange(started, true) then
                 ValueTask.FromException<_>(InvalidOperationException "Buffer is already being consumed.")
