@@ -15,10 +15,6 @@ type OutboundMessage =
 
 module Http2Writer =
 
-    let inline private isLast (fh: FrameHeader) =
-        (fh.Type = FrameType.HEADERS || fh.Type = FrameType.DATA)
-        && FrameHeader.hasFlag FrameFlags.END_STREAM fh
-
     /// <summary>Serialize outbound HTTP/2 messages to a pipe.</summary>
     /// <remarks>
     /// Header messages are HPACK-encoded using a dynamic table local to this
@@ -58,7 +54,7 @@ module Http2Writer =
                         let packedFields = List.map FieldPack.Default fields
                         fieldTable <- Encode.fields sid fieldTable packedFields dst
                         dst.FlushAsync()
-                    | Frame frame when isLast frame.Header ->
+                    | Frame frame when FrameHeader.isEndOfStream frame.Header ->
                         do closedStreams.TryWrite(frame.Header.StreamId) |> ignore
                         do Trace.TraceInformation($"[WRITER] Closed local stream #{frame.Header.StreamId}")
                         Encode.frame frame dst

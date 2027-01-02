@@ -81,6 +81,11 @@ module FrameHeader =
     let inline hasFlag flag (fh: FrameHeader) =
         fh.Flags &&& (uint8 flag) = (uint8 flag)
 
+    /// Returns whether a DATA or HEADERS frame carries the END_STREAM flag.
+    let inline isEndOfStream (fh: FrameHeader) =
+        (fh.Type = FrameType.DATA || fh.Type = FrameType.HEADERS)
+        && hasFlag FrameFlags.END_STREAM fh
+
     let frameFlags (fh: FrameHeader) = LanguagePrimitives.EnumOfValue fh.Flags
 
     let inline private flagsStr<'E when 'E: enum<uint8>> (flags: uint8) =

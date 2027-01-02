@@ -9,22 +9,46 @@ open NUnit.Framework
 #nowarn 3391
 
 let private decodeCases =
-    [ TestCaseData([| 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy |])
-          .Returns({ Length = 0u; Type = FrameType.DATA; Flags = 0uy; StreamId = 0u })
-          .SetName("zero-length data frame")
-          
-      TestCaseData([| 0x01uy; 0x02uy; 0x03uy; 0x00uy; 0x05uy; 0x80uy; 0x00uy; 0x00uy; 0x07uy |])
-          .Returns({ Length = 0x010203u; Type = FrameType.DATA; Flags = 0x05uy; StreamId = 7u })
-          .SetName("reserved stream identifier bit is ignored")
-          
-      TestCaseData([| 0xFFuy; 0xFFuy; 0xFFuy; 0x01uy; 0x04uy; 0x7Fuy; 0xFFuy; 0xFFuy; 0xFFuy |])
-          .Returns(
-              { Length = 0xFFFFFFu
-                Type = FrameType.HEADERS
-                Flags = 0x04uy
-                StreamId = 0x7FFFFFFFu }
-          )
-          .SetName("maximum length and stream identifier") ]
+    let tc (name: string) (bytes: byte array) (expected: FrameHeader) =
+        TestCaseData(bytes).Returns(expected).SetName(name)
+
+    [ tc "zero-length data frame"
+      <| [| 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy; 0x00uy |]
+      <| { Length = 0u; Type = FrameType.DATA; Flags = 0uy; StreamId = 0u }
+
+      tc "reserved stream identifier bit is ignored"
+      <| [| 0x01uy; 0x02uy; 0x03uy; 0x00uy; 0x05uy; 0x80uy; 0x00uy; 0x00uy; 0x07uy |]
+      <| { Length = 0x010203u; Type = FrameType.DATA; Flags = 0x05uy; StreamId = 7u }
+
+      tc "maximum length and stream identifier"
+      <| [| 0xFFuy; 0xFFuy; 0xFFuy; 0x01uy; 0x04uy; 0x7Fuy; 0xFFuy; 0xFFuy; 0xFFuy |]
+      <| { Length = 0xFFFFFFu
+           Type = FrameType.HEADERS
+           Flags = 0x04uy
+           StreamId = 0x7FFFFFFFu } ]
+
+[<TestCaseSource(nameof decodeCases)>]
+let testDecodeSequence (bytes: byte array) =
+    FrameHeader.decode (ReadOnlySequence bytes)
+
+let private endOfStreamCases =
+    let tc (name: string) (frameType: FrameType) (flags: byte) (expected: bool) =
+        TestCaseData(frameType, flags).Returns(expected).SetName(name)
+
+    let yes name frameType flags = tc name frameType flags true
+    let no name frameType flags = tc name frameType flags false
+
+    [ yes "DATA with END_STREAM ends the stream" FrameType.DATA FrameFlags.END_STREAM
+      yes "HEADERS with END_STREAM ends the stream" FrameType.HEADERS FrameFlags.END_STREAM
+      no "DATA without END_STREAM does not end the stream" FrameType.DATA 0uy
+      no "HEADERS without END_STREAM does not end the stream" FrameType.HEADERS 0x04uy
+      no "other frame types do not end the stream" FrameType.SETTINGS FrameFlags.END_STREAM
+      yes "DATA with additional flags still ends the stream" FrameType.DATA
+      <| (FrameFlags.END_STREAM ||| FrameFlags.PADDED) ]
+
+[<TestCaseSource(nameof endOfStreamCases)>]
+let testIsEndOfStream (frameType: FrameType) (flags: byte) =
+    FrameHeader.isEndOfStream { Length = 0u; Type = frameType; Flags = flags; StreamId = 1u }
 
 [<Test>]
 let testFrameTypeSize () =
@@ -43,9 +67,7 @@ let testEncodeDecode () =
     FrameHeader.decode (ReadOnlySequence<byte>(memOwner.Memory.Slice(0, 9)))
     |> should equal fh
 
-[<TestCaseSource(nameof decodeCases)>]
-let testDecodeSequence (bytes: byte array) =
-    FrameHeader.decode (ReadOnlySequence bytes)
+
 
 [<TestCase(FrameType.PING, 0uy, 1u, 8u, "PING { #1[8] }")>]
 [<TestCase(FrameType.PING, 1uy, 1u, 8u, "PING { #1[8] ACK }")>]

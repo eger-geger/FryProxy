@@ -48,8 +48,21 @@
   directly to the production function.
 - Use small helpers for repeated setup or common outcomes when they leave each case's scenario-specific inputs and
   expectations clear.
+- When expected values are `bool`, `option`, `voption`, or `Result`, define two case factories for the outcome variants
+  (respectively `true`/`false`, `Some`/`None`, `ValueSome`/`ValueNone`, or `Ok`/`Error`), optionally reusing a shared
+  case factory. Prefer concise outcome names such as `yes`/`no`, `some`/`none`, `valueSome`/`valueNone`, or
+  `success`/`failure`; use domain-specific names only when they materially improve clarity. Define only the outcome
+  factories relevant to the expected-value type used by the cases.
 - Keep short cases concise (for example, `tc "case name" input expected`). Format longer cases so the name, inputs, and
   expected result remain easy to distinguish; use parentheses where needed to make grouping clear.
+- When a test-case call does not fit on one line, fold its arguments from right to left with `<|`. Keep as many leading
+  arguments on the first line as fit, then place each remaining argument on its own continuation line. Separate folded
+  cases in a list with a blank line, except that no blank line is needed after the final case. For example:
+  ```f#
+  tc "case name"
+    <| input
+    <| expected
+  ```
 - For long expected byte lists, split the bytes into meaningful segments (for example, header, payload, and padding)
   joined with `@`, and keep continuation lines aligned and readable.
 - With NUnit's `ExpectedResult`, return the actual result directly from the `[<TestCaseSource>]` test function so NUnit

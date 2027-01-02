@@ -97,14 +97,10 @@ module HttpStream =
         | ValueSome budget -> Ok { h2s with RemainingContent = ValueSome(budget - size) }
         | ValueNone -> Ok h2s
 
-    let inline isEndOfStream (fh: FrameHeader) =
-        FrameHeader.hasFlag FrameFlags.END_STREAM fh
-        && (fh.Type = FrameType.DATA || fh.Type = FrameType.HEADERS)
-
     /// Applies the remote-side end-of-stream transition and validates the stream's remaining content-length budget.
     /// Returns PROTOCOL_ERROR if the remote side ends the stream while its content-length budget is nonzero.
     let inline closeRemote (fh: FrameHeader) (s: HttpStream) : Result<HttpStream, ErrorCode> =
-        if not (s.State.IsHalfClosedRemote || s.State.IsClosed || isEndOfStream fh) then
+        if not (s.State.IsHalfClosedRemote || s.State.IsClosed || FrameHeader.isEndOfStream fh) then
             Ok s
         elif 0UL < ValueOption.defaultValue 0UL s.RemainingContent then
             Error ErrorCode.PROTOCOL_ERROR
