@@ -44,6 +44,8 @@
 - For a pure function with many scenarios, a local `TestCaseData` factory can keep case names, inputs, and expected
   results consistent. Set `TestName` and `ExpectedResult` on generated NUnit cases when those features improve
   readability.
+- Name data-driven tests for a single function `test<FunctionName>` (for example, `testFindStream`) so the test maps
+  directly to the production function.
 - Use small helpers for repeated setup or common outcomes when they leave each case's scenario-specific inputs and
   expectations clear.
 - Keep short cases concise (for example, `tc "case name" input expected`). Format longer cases so the name, inputs, and

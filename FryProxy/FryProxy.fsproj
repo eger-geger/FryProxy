@@ -37,6 +37,7 @@
 
     <ItemGroup>
         <Compile Include="AssemblyInfo.fs"/>
+        <Compile Include="Extension\Map.fs" />
         <Compile Include="ReaderError.fs" />
         <Compile Include="Extension\Operators.fs"/>
         <Compile Include="Extension\Option.fs"/>
@@ -45,6 +46,7 @@
         <Compile Include="Extension\Stream.fs"/>
         <Compile Include="Extension\Memory.fs"/>
         <Compile Include="Extension\List.fs"/>
+        <Compile Include="Extension\Map.fs" />
         <Compile Include="Extension\PipeReader.fs" />
         <Compile Include="Lib\RangeList.fs"/>
         <Compile Include="Lib\DisposableStack.fs" />

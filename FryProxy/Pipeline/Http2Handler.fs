@@ -25,7 +25,7 @@ let rec private closeLocalStreams (closedStreams: StreamId ChannelReader) conn =
     match closedStreams.TryRead() with
     | true, sid ->
         trace $"Closing local stream #{sid}"
-        closeLocalStreams closedStreams (ServerConnection.closeLocalStream sid conn)
+        closeLocalStreams closedStreams (ConnectionState.closeLocalStream sid conn)
     | false, _ -> conn
 
 /// Closes all locally completed streams before processing a parsed frame.
@@ -176,7 +176,7 @@ let private executePipelineCore
                         do! responses.Writer.WriteAsync(OutboundMessage.Frame pong, connectionCts.Token)
                     | MessageBody(h2s, content) ->
                         let chunks = Map.find h2s.Id requestBodyFrames
-                        
+
                         let! pooled = PooledByteSource.FromBuffer(content, ignore)
                         do! chunks.Writer.WriteAsync(Chunk.ofBuffer pooled, connectionCts.Token)
 

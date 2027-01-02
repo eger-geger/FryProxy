@@ -5,6 +5,7 @@ open System
 open FryProxy.Extension
 open FryProxy.Lib
 open FryProxy.Http2.Hpack
+open FryProxy.Http2.Frames
 
 
 /// Incomplete header or trailer data transmitted on a given stream.
@@ -83,10 +84,10 @@ module ConnectionState =
         { conn with
             PendingFields = ValueSome { StreamId = streamId; Buffer = buffer; Kind = kind } }
 
-    let internal withPendingHeader streamId buffer =
+    let inline internal withPendingHeader streamId buffer =
         withPendingFields Header streamId buffer
 
-    let internal withPendingTrailer streamId buffer =
+    let inline internal withPendingTrailer streamId buffer =
         withPendingFields Trailer streamId buffer
 
     let inline internal updateStream (h2s: HttpStream) (conn: ConnectionState) =
@@ -95,5 +96,68 @@ module ConnectionState =
         else
             { conn with ActiveStreams = conn.ActiveStreams |> Map.add h2s.Id h2s }
 
+    /// Applies a local end-of-stream to an active stream, closing it when both sides have ended.
+    let inline internal closeLocalStream sid (conn: ConnectionState) =
+        match Map.tryFindValue sid conn.ActiveStreams with
+        | ValueSome s when s.State = Open ->
+            let stream = { s with State = HalfClosedLocal }
+            { conn with ActiveStreams = Map.add sid stream conn.ActiveStreams }
+        | ValueSome s when s.State = HalfClosedRemote ->
+            { conn with ActiveStreams = Map.remove sid conn.ActiveStreams }
+        | _ -> conn
+
     let inline internal consumeInboundWindow size (conn: ConnectionState) =
         { conn with InboundWindow = conn.InboundWindow - int size }
+
+    /// Looks up a stream by ID, returning its implicit IDLE or CLOSED state when absent.
+    let inline internal findStream (conn: ConnectionState) (id: StreamId) =
+        if id >= conn.NextStreamId then
+            HttpStream.Idle id
+        else
+            conn.ActiveStreams
+            |> Map.tryFindValue id
+            |> ValueOption.defaultValue (HttpStream.Closed id)
+
+    /// Returns whether a stream ID exceeds the connection's GOAWAY last-stream ID.
+    let inline internal isRefused (sid: StreamId) (conn: ConnectionState) =
+        conn.LastStreamId |> ValueOption.map ((>) sid) |> ValueOption.defaultValue false
+
+    /// Validate and update the initial window size per RFC 9113 §6.9.2.
+    ///
+    /// Returns ``Error FLOW_CONTROL_ERROR`` if the new value exceeds the maximum
+    /// flow-control window size (2^31-1).
+    let inline internal updateInitialWindowSize (value: uint32) (conn: ConnectionState) =
+        if value > FlowControl.MaxWindowSize then
+            Error ErrorCode.FLOW_CONTROL_ERROR
+        else
+            let delta = int32 value - conn.InitialWindowSize
+
+            let accepted =
+                conn.ActiveStreams
+                |> Map.forall (fun _ h2s -> h2s.OutboundWindow.TryUpdateSize delta)
+
+            if accepted then
+                Ok { conn with InitialWindowSize = int value }
+            else
+                Error ErrorCode.FLOW_CONTROL_ERROR
+
+    /// Validates and applies peer SETTINGS values in order per RFC 9113 §6.5.2.
+    ///
+    /// Updates the initial stream window size and existing stream windows when needed.
+    /// Returns the updated connection state, or the connection error for the first invalid setting.
+    [<TailCall>]
+    let rec internal updateSettings (settings: Setting list) (conn: ConnectionState) =
+        match settings with
+        | [] -> Ok conn
+        | s :: tail ->
+            let res =
+                match s.Type with
+                | SettingType.INITIAL_WINDOW_SIZE -> updateInitialWindowSize s.Value conn
+                | SettingType.ENABLE_PUSH when s.Value > 1u -> Error ErrorCode.PROTOCOL_ERROR
+                | SettingType.MAX_FRAME_SIZE when s.Value < FrameSize.Min -> Error ErrorCode.PROTOCOL_ERROR
+                | SettingType.MAX_FRAME_SIZE when s.Value > FrameSize.Max -> Error ErrorCode.PROTOCOL_ERROR
+                | _ -> Ok conn
+
+            match res with
+            | Ok conn' -> updateSettings tail conn'
+            | err -> err

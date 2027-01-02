@@ -77,59 +77,9 @@ let transitionTestCases =
       tc "client settings request" (Frame.settings settingsList)
       <| Transition.clientSettings settingsList ConnectionState.Empty
 
-      tc "settings INITIAL_WINDOW_SIZE valid value"
-      <| Frame.settings [ Setting.initialWindowSize 32768u ]
-      <| struct ({ ConnectionState.Empty with InitialWindowSize = 32768 },
-                 ClientSettings [ Setting.initialWindowSize 32768u ])
-
       tc "settings INITIAL_WINDOW_SIZE exceeds max window size"
       <| Frame.settings [ Setting.initialWindowSize (uint32 (Int32.MaxValue + 1)) ]
       <| Transition.connectionError ErrorCode.FLOW_CONTROL_ERROR ConnectionState.Empty
-
-      tc "settings ENABLE_PUSH = 0"
-      <| Frame.settings [ Setting.enablePush 0u ]
-      <| Transition.clientSettings [ Setting.enablePush 0u ] ConnectionState.Empty
-
-      tc "settings ENABLE_PUSH = 1"
-      <| Frame.settings [ Setting.enablePush 1u ]
-      <| Transition.clientSettings [ Setting.enablePush 1u ] ConnectionState.Empty
-
-      tc "settings ENABLE_PUSH = 2 is protocol error"
-      <| Frame.settings [ Setting.enablePush 2u ]
-      <| protocolError
-
-      tc "settings ENABLE_PUSH = 100 is protocol error"
-      <| Frame.settings [ Setting.enablePush 100u ]
-      <| protocolError
-
-      tc "settings MAX_FRAME_SIZE below minimum (16383)"
-      <| Frame.settings [ Setting.maxFrameSize 16383u ]
-      <| protocolError
-
-      tc "settings MAX_FRAME_SIZE at minimum (16384)"
-      <| Frame.settings [ Setting.maxFrameSize 16384u ]
-      <| Transition.clientSettings [ Setting.maxFrameSize 16384u ] ConnectionState.Empty
-
-      tc "settings MAX_FRAME_SIZE at maximum (16777215)"
-      <| Frame.settings [ Setting.maxFrameSize 16777215u ]
-      <| Transition.clientSettings [ Setting.maxFrameSize 16777215u ] ConnectionState.Empty
-
-      tc "settings MAX_FRAME_SIZE above maximum (16777216)"
-      <| Frame.settings [ Setting.maxFrameSize 16777216u ]
-      <| protocolError
-
-      tc "settings INITIAL_WINDOW_SIZE = 1"
-      <| Frame.settings [ Setting.initialWindowSize 1u ]
-      <| struct ({ ConnectionState.Empty with InitialWindowSize = 1 }, ClientSettings [ Setting.initialWindowSize 1u ])
-
-      tc "settings INITIAL_WINDOW_SIZE = 0"
-      <| Frame.settings [ Setting.initialWindowSize 0u ]
-      <| struct ({ ConnectionState.Empty with InitialWindowSize = 0 }, ClientSettings [ Setting.initialWindowSize 0u ])
-
-      tc "settings INITIAL_WINDOW_SIZE = MaxValue"
-      <| Frame.settings [ Setting.initialWindowSize (uint32 Int32.MaxValue) ]
-      <| struct ({ ConnectionState.Empty with InitialWindowSize = Int32.MaxValue },
-                 ClientSettings [ Setting.initialWindowSize (uint32 Int32.MaxValue) ])
 
       tc "connection window update with zero window size"
       <| Frame.windowUpdate 0u 0u

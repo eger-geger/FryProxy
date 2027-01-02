@@ -70,16 +70,6 @@ module ServerConnection =
     let inline isAdjacentStreams (a: StreamId) (b: StreamId) =
         let d = a - b in d = 2ul || d = 0xfffffffeul
 
-    /// Look up a stream by ID in the connection state.
-    let inline private findStream (conn: ConnectionState) id =
-        if id >= conn.NextStreamId then
-            HttpStream.Idle id
-        else
-            Map.tryFind id conn.ActiveStreams |> Option.defaultValue (HttpStream.Closed id)
-
-    let inline private isRefused sid conn =
-        conn.LastStreamId |> ValueOption.map ((>) sid) |> ValueOption.defaultValue false
-
     let inline private resetStream errorCode (h2s: HttpStream) conn =
         if h2s.State = StreamState.Closed then
             Transition.pending conn
@@ -144,60 +134,11 @@ module ServerConnection =
             |> ConnectionState.withPendingFields kind h2s.Id fieldBuff
             |> Transition.pending
 
-    let closeLocalStream sid (conn: ConnectionState) =
-        match Map.tryFind sid conn.ActiveStreams with
-        | Some h2s when h2s.State = Open ->
-            let h2s' = { h2s with State = HalfClosedLocal }
-            { conn with ActiveStreams = Map.add sid h2s' conn.ActiveStreams }
-        | Some h2s when h2s.State = HalfClosedRemote -> { conn with ActiveStreams = Map.remove sid conn.ActiveStreams }
-        | _ -> conn
-
     let inline acknowledgeSettings (body: SettingsBody) =
         if List.isEmpty body.Settings then
             Transition.settingsAck
         else
             Transition.connectionError ErrorCode.FRAME_SIZE_ERROR
-
-    /// Validate and update the initial window size per RFC 9113 §6.9.2.
-    ///
-    /// Returns ``Error FLOW_CONTROL_ERROR`` if the new value exceeds the maximum
-    /// flow-control window size (2^31-1).
-    let inline private updateInitialWindowSize (value: uint32) (conn: ConnectionState) =
-        if value > FlowControl.MaxWindowSize then
-            Error ErrorCode.FLOW_CONTROL_ERROR
-        else
-            let delta = int32 value - conn.InitialWindowSize
-
-            let accepted =
-                conn.ActiveStreams
-                |> Map.forall (fun _ h2s -> h2s.OutboundWindow.TryUpdateSize delta)
-
-            if accepted then
-                Ok { conn with InitialWindowSize = int value }
-            else
-                Error ErrorCode.FLOW_CONTROL_ERROR
-
-    [<TailCall>]
-    let rec private updateSettingLoop (settings: Setting list) (conn: ConnectionState) =
-        match settings with
-        | [] -> Ok conn
-        | s :: tail ->
-            let res =
-                match s.Type with
-                | SettingType.INITIAL_WINDOW_SIZE -> updateInitialWindowSize s.Value conn
-                | SettingType.ENABLE_PUSH when s.Value > 1u -> Error ErrorCode.PROTOCOL_ERROR
-                | SettingType.MAX_FRAME_SIZE when s.Value < FrameSize.Min -> Error ErrorCode.PROTOCOL_ERROR
-                | SettingType.MAX_FRAME_SIZE when s.Value > FrameSize.Max -> Error ErrorCode.PROTOCOL_ERROR
-                | _ -> Ok conn
-
-            match res with
-            | Ok conn' -> updateSettingLoop tail conn'
-            | err -> err
-
-    let inline private updateSettings settings conn =
-        match updateSettingLoop settings conn with
-        | Ok conn' -> Transition.clientSettings settings conn'
-        | Error code -> Transition.connectionError code conn
 
     let inline private updateConnectionWindow increment conn =
         if increment = 0u then
@@ -208,7 +149,7 @@ module ServerConnection =
             Transition.pending conn
 
     let inline private updateStreamWindow (h2s: HttpStream) increment conn =
-        if isRefused h2s.Id conn then
+        if ConnectionState.isRefused h2s.Id conn then
             Transition.pending conn
         elif increment = 0u then
             resetStream ErrorCode.PROTOCOL_ERROR h2s conn
@@ -271,7 +212,7 @@ module ServerConnection =
 
     let inline private transitionDuringHeaderBlock (pending: PendingFields) (conn: ConnectionState) (frame: Frame) =
         let sid = frame.Header.StreamId
-        let str = findStream conn sid
+        let str = ConnectionState.findStream conn sid
 
         match struct (str.State, frame.Body) with
         | (Open | HalfClosedRemote | HalfClosedLocal | Closed), Continuation body when pending.StreamId = sid ->
@@ -280,7 +221,7 @@ module ServerConnection =
 
     let inline private transitionOutsideHeaderBlock (conn: ConnectionState) (frame: Frame) =
         let sid = frame.Header.StreamId
-        let str = findStream conn sid
+        let str = ConnectionState.findStream conn sid
 
         match struct (str.State, frame.Body) with
         | _, GoAway _ when sid <> 0u -> protocolError conn
@@ -293,7 +234,10 @@ module ServerConnection =
         | _, Ping body -> Transition.ping body.Data conn
         | _, Settings _ when sid <> 0u -> protocolError conn
         | _, Settings body when Frame.hasFlag SettingsFlags.ACK frame -> acknowledgeSettings body conn
-        | _, Settings body -> updateSettings body.Settings conn
+        | _, Settings body ->
+            match ConnectionState.updateSettings body.Settings conn with
+            | Ok conn' -> Transition.clientSettings body.Settings conn'
+            | Error code -> Transition.connectionError code conn
         | _, PushPromise _ -> protocolError conn
         | _, WindowUpdate body when sid = 0u -> updateConnectionWindow body.Increment conn
         | _, Extension body -> Transition.discard body.ExtensionData conn
@@ -306,7 +250,7 @@ module ServerConnection =
         | Closed, Data body when RangeList.contains conn.OpenedStreams sid ->
             ConnectionState.consumeInboundWindow frame.Header.Length conn
             |> Transition.streamErrorWithData ErrorCode.STREAM_CLOSED sid body.Data
-        | (Idle | Open | HalfClosedLocal), Data body when isRefused sid conn ->
+        | (Idle | Open | HalfClosedLocal), Data body when ConnectionState.isRefused sid conn ->
             ConnectionState.consumeInboundWindow frame.Header.Length conn
             |> Transition.discard body.Data
         | (Open | HalfClosedLocal), Data body ->
@@ -319,7 +263,7 @@ module ServerConnection =
         | Closed, WindowUpdate _ -> Transition.pending conn
         | Closed, _ when RangeList.contains conn.OpenedStreams sid ->
             Transition.connectionError ErrorCode.STREAM_CLOSED conn
-        | (Idle | Open), Headers _ when isRefused sid conn -> Transition.streamRefused sid conn //TODO: update HPACK table
+        | (Idle | Open), Headers _ when ConnectionState.isRefused sid conn -> Transition.streamRefused sid conn //TODO: update HPACK table
         | Idle, Headers body -> openStream frame.Header body conn
         | (Open | HalfClosedLocal), Headers body when Frame.hasFlag HeadersFlags.END_STREAM frame -> // trailers
             match HttpStream.closeRemote frame.Header str with

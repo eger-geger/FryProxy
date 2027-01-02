@@ -245,7 +245,7 @@ let testLocalEndDuringPendingTrailers () =
         |> ServerConnection.transition cnx
         |> fstv
 
-    let closing = ServerConnection.closeLocalStream 1u pending
+    let closing = ConnectionState.closeLocalStream 1u pending
     closing.ActiveStreams |> shouldEqual Map.empty
 
     Frame.continuation 1u ReadOnlyMemory.Empty

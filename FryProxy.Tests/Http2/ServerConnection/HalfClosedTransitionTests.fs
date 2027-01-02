@@ -157,10 +157,6 @@ let testLocalEndClosesRemoteHalfClosedStream () =
     let cnx = createHalfClosedCnx (HttpStream.HalfClosedRemote 1u)
     let closed = { cnx with ActiveStreams = Map.empty }
 
-    ServerConnection.closeLocalStream 1u cnx |> shouldEqual closed
-    ServerConnection.closeLocalStream 1u closed |> shouldEqual closed
-    ServerConnection.closeLocalStream 3u cnx |> shouldEqual cnx
-
     Frame.emptyData 1u
     |> ServerConnection.transition closed
     |> shouldEqual
@@ -175,8 +171,6 @@ let testLocalEndDoesNotCloseOpenRequest () =
 
     let halfClosedLocal =
         { cnx with ActiveStreams = Map.ofList [ 1u, HttpStream.HalfClosedLocal 1u ] }
-
-    ServerConnection.closeLocalStream 1u cnx |> shouldEqual halfClosedLocal
 
     Frame.emptyData 1u
     |> ServerConnection.transition halfClosedLocal
